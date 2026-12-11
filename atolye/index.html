@@ -1,0 +1,2111 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VR Elektronik Atölyesi</title>
+<meta name="description" content="Meta Quest için WebXR elektronik atölyesi: breadboard üzerinde LED, buzzer, servo, sensör, LCD, RGB LED ve DC motor devreleri kur; robot eğitmen VOLT ile 12 derste sıfırdan öğren.">
+<meta name="theme-color" content="#0b1a1f">
+<meta property="og:title" content="VR Elektronik Atölyesi · Baran Çiçek">
+<meta property="og:description" content="Sanal gerçeklikte devre kur, robot eğitmen VOLT ile elektroniği sıfırdan öğren.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%9A%A1%3C/text%3E%3C/svg%3E">
+<style>
+  body { margin: 0; overflow: hidden; background: #000; font-family: system-ui, sans-serif; }
+  #help { position: fixed; left: 10px; top: 10px; color: #fff; background: rgba(8,20,24,.82);
+          padding: 8px 12px; border-radius: 10px; font-size: 12.5px; line-height: 1.55; max-width: min(320px, calc(100vw - 40px));
+          border: 1px solid rgba(45,212,191,.4); z-index: 5; }
+  #help summary { cursor: pointer; font-weight: 700; color: #5eead4; list-style: none; }
+  #help summary::before { content: '▸ '; } #help[open] summary::before { content: '▾ '; }
+  #help a { color: #c4b5fd; }
+  #linkbox { position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 20; background: #0b1a1f; color: #e2e8f0; border: 2px solid #5eead4; border-radius: 16px; padding: 22px 26px; font: 16px system-ui; display: flex; flex-direction: column; gap: 14px; align-items: center; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+  #linkbox a { color: #fff; background: linear-gradient(90deg,#f58529,#dd2a7b,#8134af); padding: 12px 22px; border-radius: 10px; font-weight: 700; text-decoration: none; font-size: 18px; }
+  #linkbox button { background: none; border: 1px solid #475569; color: #94a3b8; border-radius: 8px; padding: 6px 14px; cursor: pointer; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<details id="help" open><summary>Elektronik Atölyesi · Yardım</summary>
+<b>Quest:</b> ENTER VR · tetik = seç · kavrama = iptal · sağ çubuk = dön<br>
+<b>Bilgisayar:</b> sürükle = bak · tıkla = seç · WASD = yürü<br>
+1–9, 0 = parçalar · L LCD · T sıcaklık · G RGB · M motor · N transistör · R = çevir · Del = sil · X = temizle<br>
+Sağdaki <b>EĞİTMEN</b> panelinden derslere başla. Robot <b>VOLT</b>'a dokununca yönergeyi tekrar anlatır.<br>
+<a href="../">← Portfolyoya dön</a></details>
+
+<script type="module">
+import * as THREE from 'three';
+import { VRButton } from 'three/addons/webxr/VRButton.js';
+import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
+
+// =====================================================================
+//  TEMEL
+// =====================================================================
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.xr.enabled = true;
+renderer.xr.setReferenceSpaceType('local-floor');
+document.body.appendChild(renderer.domElement);
+document.body.appendChild(VRButton.createButton(renderer));
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x14181d);
+const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.02, 100);
+camera.position.set(0, 1.6, 0);
+camera.rotation.order = 'YXZ';
+const rig = new THREE.Group(); rig.add(camera); scene.add(rig);
+rig.position.set(0, 0, 0.05);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x3a3530, 1.1));
+const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(0.5, 3, 1.5); scene.add(sun);
+const lampLight = new THREE.PointLight(0xfff4e0, 1.5, 2.5, 1); lampLight.position.set(0.3, 1.55, -0.7); scene.add(lampLight);
+
+const V3 = THREE.Vector3;
+const raycaster = new THREE.Raycaster();
+const tmpM = new THREE.Matrix4();
+let yaw = 0, pitch = -0.6;
+
+// ---------- Ses ----------
+let actx = null;
+function audio() {
+  try { actx ??= new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch (e) {}
+  return actx;
+}
+function blip(freq = 660, dur = 0.08, type = 'sine', vol = 0.12) {
+  const a = audio(); if (!a) return;
+  try {
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, a.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + dur);
+    o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + dur);
+  } catch (e) {}
+}
+let buzzOsc = null, buzzGain = null;
+function setBuzz(v) {
+  if (!actx) return;
+  if (!buzzOsc) {
+    buzzOsc = actx.createOscillator(); buzzGain = actx.createGain(); buzzOsc.type = 'square'; buzzOsc.frequency.value = 2200;
+    const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3500;
+    buzzGain.gain.value = 0; buzzOsc.connect(lp).connect(buzzGain).connect(actx.destination); buzzOsc.start();
+  }
+  buzzGain.gain.setTargetAtTime(v * 0.05, actx.currentTime, 0.01);
+}
+let humOsc = null, humGain = null;
+function setMotorHum(v) {
+  if (!actx) return;
+  if (!humOsc) {
+    humOsc = actx.createOscillator(); humGain = actx.createGain(); humOsc.type = 'sawtooth';
+    const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 600;
+    humGain.gain.value = 0; humOsc.connect(lp).connect(humGain).connect(actx.destination); humOsc.start();
+  }
+  humOsc.frequency.setTargetAtTime(70 + v * 160, actx.currentTime, 0.05);
+  humGain.gain.setTargetAtTime(v > 0.05 ? 0.012 + v * 0.025 : 0, actx.currentTime, 0.05);
+}
+function chord(notes) { notes.forEach((n, i) => setTimeout(() => blip(n, 0.18, 'triangle', 0.1), i * 90)); }
+let lastInput = null;
+function haptic(s = 0.5, ms = 40) { try { lastInput?.gamepad?.hapticActuators?.[0]?.pulse(s, ms); } catch (e) {} }
+
+// ---------- Yardımcılar ----------
+const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.7, ...o });
+function box(w, h, d, m, x = 0, y = 0, z = 0, parent) {
+  const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); (parent || scene).add(b); return b;
+}
+function canvasTex(w, h, draw) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.canvas = c; return t;
+}
+function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
+function linesOf(g, text, maxW) {
+  const out = [];
+  for (const para of String(text).split('\n')) {
+    let line = '';
+    for (const w of para.split(' ')) { const t = line ? line + ' ' + w : w; if (g.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t; }
+    out.push(line);
+  }
+  return out;
+}
+function wrap(g, text, x, y, maxW, lh) { for (const l of linesOf(g, text, maxW)) { g.fillText(l, x, y); y += lh; } return y; }
+// Metin bloklarını yerleştir; sığmazsa hepsini birlikte küçült
+function layoutBlocks(g, blocks, x, y0, w, maxY) {
+  for (let k = 1; ; k -= 0.05) {
+    let y = y0; const ops = [];
+    for (const b of blocks) {
+      const size = Math.round(b.size * k), lh = Math.round(size * 1.3);
+      y += (b.gap ?? 14) * k;
+      g.font = `${b.bold ? 'bold ' : ''}${size}px system-ui, sans-serif`;
+      const pad = b.box ? Math.round(22 * k) : 0;
+      const ls = linesOf(g, b.text, w - pad * 2);
+      const h = ls.length * lh + pad * 2;
+      ops.push({ b, size, lh, ls, y, h, pad }); y += h;
+    }
+    if (y <= maxY || k <= 0.5) {
+      for (const o of ops) {
+        if (o.b.box) { g.fillStyle = o.b.box; rr(g, x, o.y, w, o.h, 18); g.fill(); }
+        g.font = `${o.b.bold ? 'bold ' : ''}${o.size}px system-ui, sans-serif`; g.fillStyle = o.b.color || '#fff';
+        o.ls.forEach((l, i) => g.fillText(l, x + o.pad, o.y + o.pad + o.size * 0.95 + i * o.lh));
+      }
+      return y;
+    }
+  }
+}
+function drawText(c, text, { font = 56, color = '#fff', bg = 'rgba(8,20,24,0.85)', radius = 40 } = {}) {
+  const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height);
+  if (bg) { g.fillStyle = bg; rr(g, 4, 4, c.width - 8, c.height - 8, radius); g.fill(); }
+  g.fillStyle = color; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const maxW = c.width - 70, maxH = c.height - 24;
+  let f = font, lines;
+  for (;;) {
+    g.font = `bold ${f}px system-ui, sans-serif`;
+    lines = linesOf(g, text, maxW);
+    if ((lines.length * f * 1.2 <= maxH && lines.every(l => g.measureText(l).width <= maxW)) || f <= 14) break;
+    f -= 2;
+  }
+  const lh = f * 1.2, y0 = c.height / 2 - (lines.length - 1) * lh / 2;
+  lines.forEach((l, i) => g.fillText(l, c.width / 2, y0 + i * lh));
+  g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+}
+function textTexture(text, opts) {
+  const c = document.createElement('canvas'); c.width = opts.w || 1024; c.height = opts.h || 256;
+  drawText(c, text, opts);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  let last = text;
+  return { c, tex, setText: (t) => { if (t === last) return; last = t; drawText(c, t, opts); tex.needsUpdate = true; } };
+}
+function label(text, width = 1, opts = {}) {
+  const { c, tex, setText } = textTexture(text, opts);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  s.scale.set(width, width * c.height / c.width, 1); s.setText = setText; return s;
+}
+function planeLabel(text, width = 1, opts = {}) {
+  const { c, tex, setText } = textTexture(text, opts);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(width, width * c.height / c.width), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+  m.setText = setText; return m;
+}
+
+// ---------- Işınla seçilebilen hedefler ----------
+const targets = [];
+function addTarget(obj, kind, data = {}) { obj.userData.kind = kind; Object.assign(obj.userData, data); targets.push(obj); return obj; }
+function removeTarget(obj) { const i = targets.indexOf(obj); if (i >= 0) targets.splice(i, 1); }
+function isShown(o) { while (o) { if (!o.visible) return false; o = o.parent; } return true; }
+
+function uiButton(text, color, onClick, w = 0.3, h = 0.055) {
+  const g = new THREE.Group();
+  const m = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.25 });
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.02), m);
+  const t = planeLabel(text, w * 0.94, { bg: null, font: 120, w: 1024, h: Math.round(1024 * h / w) });
+  t.position.z = 0.019; g.add(mesh, t);
+  let active = false, hover = false;
+  const refresh = () => { m.emissiveIntensity = active ? 1.0 : hover ? 0.7 : 0.25; mesh.scale.set(1, 1, active ? 1.6 : 1); };
+  addTarget(mesh, 'ui', { onClick: () => { blip(520, 0.05); onClick(); }, onHover: (on) => { hover = on; refresh(); } });
+  g.setText = t.setText; g.setActive = (a) => { active = a; refresh(); };
+  return g;
+}
+
+// ---------- Parçacıklar ----------
+const particles = [];
+const pGeo = new THREE.BoxGeometry(0.012, 0.012, 0.012);
+const smokeGeo = new THREE.SphereGeometry(0.01, 8, 6);
+function burst(pos, colors, n = 30, speed = 1.6) {
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.Mesh(pGeo, new THREE.MeshBasicMaterial({ color: colors[i % colors.length], transparent: true }));
+    m.position.copy(pos);
+    m.userData = { v: new V3((Math.random() - .5) * speed, Math.random() * speed * 1.2, (Math.random() - .5) * speed), life: 1.2, max: 1.2, g: 3 };
+    scene.add(m); particles.push(m);
+  }
+}
+function smoke(pos, n = 14) {
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.Mesh(smokeGeo, new THREE.MeshBasicMaterial({ color: 0x777777, transparent: true, opacity: 0.6, depthWrite: false }));
+    m.position.copy(pos);
+    m.userData = { v: new V3((Math.random() - .5) * 0.05, 0.08 + Math.random() * 0.1, (Math.random() - .5) * 0.05), life: 1.5 + Math.random() * 0.8, max: 2.3, g: -0.02, grow: 1.8 };
+    scene.add(m); particles.push(m);
+  }
+}
+function updateParticles(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i], u = p.userData;
+    u.life -= dt; u.v.y -= u.g * dt; p.position.addScaledVector(u.v, dt);
+    if (u.grow) p.scale.multiplyScalar(1 + u.grow * dt); else p.rotation.x += dt * 8;
+    p.material.opacity = Math.max(0, u.life / u.max) * (u.grow ? 0.6 : 1);
+    if (u.life <= 0) { scene.remove(p); p.material.dispose(); particles.splice(i, 1); }
+  }
+}
+
+// =====================================================================
+//  ODA + TEZGÂH
+// =====================================================================
+const TABLE_Y = 0.88;
+{
+  const floorTex = canvasTex(512, 512, (g, w, h) => {
+    g.fillStyle = '#3b3f45'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 4000; i++) { g.fillStyle = `rgba(${Math.random() < .5 ? 255 : 0},${Math.random() < .5 ? 255 : 0},255,.04)`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+    g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 3; for (let i = 0; i <= w; i += 128) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, h); g.moveTo(0, i); g.lineTo(w, i); g.stroke(); }
+  });
+  floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping; floorTex.repeat.set(4, 4);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.9 }));
+  floor.rotation.x = -Math.PI / 2; scene.add(floor);
+  const wallM = mat(0xd9dcd6);
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(8, 3.2), wallM); back.position.set(0, 1.6, -1.2); scene.add(back);
+  [-1, 1].forEach(s => { const w = new THREE.Mesh(new THREE.PlaneGeometry(8, 3.2), wallM); w.position.set(s * 2.2, 1.6, 0); w.rotation.y = -s * Math.PI / 2; scene.add(w); });
+
+  const wood = canvasTex(512, 256, (g, w, h) => {
+    g.fillStyle = '#b98a5a'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 50; i++) { g.strokeStyle = `rgba(90,55,25,${0.1 + Math.random() * 0.15})`; g.lineWidth = 1 + Math.random() * 2; g.beginPath(); const y = Math.random() * h; g.moveTo(0, y); g.bezierCurveTo(w * .3, y + 6, w * .6, y - 6, w, y + 2); g.stroke(); }
+  });
+  box(1.9, 0.04, 0.8, new THREE.MeshStandardMaterial({ map: wood, roughness: 0.6 }), 0, TABLE_Y - 0.02, -0.7);
+  const legM = mat(0x2a2e35, { metalness: 0.5, roughness: 0.4 });
+  [[-0.9, -0.35], [0.9, -0.35], [-0.9, -1.05], [0.9, -1.05]].forEach(([x, z]) => box(0.05, TABLE_Y - 0.04, 0.05, legM, x, (TABLE_Y - 0.04) / 2, z));
+  const matTex = canvasTex(512, 256, (g, w, h) => {
+    g.fillStyle = '#1f6f68'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(255,255,255,.12)';
+    for (let i = 0; i < w; i += 16) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, h); g.stroke(); }
+    for (let i = 0; i < h; i += 16) { g.beginPath(); g.moveTo(0, i); g.lineTo(w, i); g.stroke(); }
+  });
+  const esd = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.62), new THREE.MeshStandardMaterial({ map: matTex, roughness: 0.95 }));
+  esd.rotation.x = -Math.PI / 2; esd.position.set(-0.05, TABLE_Y + 0.001, -0.68); scene.add(esd);
+
+  const peg = canvasTex(1024, 512, (g, w, h) => {
+    g.fillStyle = '#e8d9bd'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(60,40,20,.45)';
+    for (let x = 16; x < w; x += 32) for (let y = 16; y < h; y += 32) { g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill(); }
+  });
+  const pb = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.95), new THREE.MeshStandardMaterial({ map: peg })); pb.position.set(0, 1.55, -1.19); scene.add(pb);
+  const title = planeLabel('ELEKTRONİK ATÖLYESİ', 1.1, { font: 110, h: 200, bg: 'rgba(15,40,45,.92)', color: '#5eead4' });
+  title.position.set(0, 1.92, -1.18); scene.add(title);
+  const toolM = mat(0x444a52, { metalness: 0.6, roughness: 0.35 });
+  [[-0.75, 0xd62828], [-0.62, 0xf59e0b], [0.62, 0x2563eb], [0.75, 0x16a34a]].forEach(([x, c]) => {
+    box(0.025, 0.12, 0.012, mat(c), x, 1.5, -1.17); box(0.008, 0.1, 0.006, toolM, x, 1.39, -1.17);
+  });
+  const spool = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 24), mat(0xd62828)); spool.rotation.x = Math.PI / 2; spool.position.set(-0.45, 1.36, -1.16); scene.add(spool);
+  const spool2 = spool.clone(); spool2.material = mat(0x1d4ed8); spool2.position.x = -0.32; scene.add(spool2);
+  const lm = mat(0xf2f2f2, { roughness: 0.3 });
+  box(0.012, 0.6, 0.012, lm, 0.62, TABLE_Y + 0.3, -0.98);
+  const head = box(0.3, 0.02, 0.06, lm, 0.5, TABLE_Y + 0.6, -0.9); head.rotation.y = 0.5;
+  const glowStrip = box(0.26, 0.004, 0.04, new THREE.MeshBasicMaterial({ color: 0xfff6e0 }), 0.5, TABLE_Y + 0.589, -0.9); glowStrip.rotation.y = 0.5;
+}
+
+// =====================================================================
+//  BREADBOARD
+// =====================================================================
+const P = 0.022; // delik aralığı (gerçeğin ~9 katı, VR'da rahat seçilsin diye)
+const NC = 30;
+const ROWZ = { 't-': -8 * P, 't+': -7 * P, 0: -5 * P, 1: -4 * P, 2: -3 * P, 3: -2 * P, 4: -1 * P, 5: P, 6: 2 * P, 7: 3 * P, 8: 4 * P, 9: 5 * P, 'b+': 7 * P, 'b-': 8 * P };
+const ROWS = Object.keys(ROWZ);
+const RAILS = new Set(['t-', 't+', 'b+', 'b-']);
+const ROWNAME = 'abcdefghij';
+const BB = new THREE.Group(); BB.position.set(0.12, TABLE_Y, -0.66); scene.add(BB);
+const BB_TOP = 0.02;
+const bbTex = canvasTex(1240, 720, (g, w, h) => {
+  const px = (x) => (x / P + 15.5) * 40, pz = (z) => (z / P + 9) * 40;
+  g.fillStyle = '#f4f3ee'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#e2e0d8'; g.fillRect(0, pz(-0.5 * P), w, 40);
+  [['t-', '#2563eb', -1], ['t+', '#dc2626', 1], ['b+', '#dc2626', -1], ['b-', '#2563eb', 1]].forEach(([r, col, side]) => {
+    g.fillStyle = col; g.fillRect(40, pz(ROWZ[r]) + side * 15 - 2, w - 80, 4);
+    g.font = 'bold 30px system-ui'; g.fillText(r.endsWith('+') ? '+' : '−', 8, pz(ROWZ[r]) + 10); g.fillText(r.endsWith('+') ? '+' : '−', w - 30, pz(ROWZ[r]) + 10);
+  });
+  for (const r of ROWS) for (let c = 0; c < NC; c++) { g.fillStyle = '#2b2b2b'; g.fillRect(px((c - 14.5) * P) - 7, pz(ROWZ[r]) - 7, 14, 14); }
+  g.fillStyle = '#666'; g.font = '22px system-ui'; g.textAlign = 'center';
+  for (let c = 0; c < NC; c += 5) { g.fillText(String(c + 1), px((c - 14.5) * P), pz(-5.6 * P)); g.fillText(String(c + 1), px((c - 14.5) * P), pz(5.95 * P)); }
+  for (let r = 0; r < 10; r++) g.fillText(ROWNAME[r], 16, pz(ROWZ[r]) + 8);
+});
+const bbMesh = new THREE.Mesh(new THREE.BoxGeometry(31 * P, BB_TOP, 18 * P),
+  [mat(0xe8e6de), mat(0xe8e6de), new THREE.MeshStandardMaterial({ map: bbTex, roughness: 0.8 }), mat(0xe8e6de), mat(0xe8e6de), mat(0xe8e6de)]);
+bbMesh.position.y = BB_TOP / 2; BB.add(bbMesh);
+addTarget(bbMesh, 'board');
+
+const holeLocal = (row, c) => new V3((c - 14.5) * P, BB_TOP, ROWZ[row]);
+const holeWorld = (row, c) => BB.localToWorld(holeLocal(row, c));
+function holeFromPoint(worldPt) {
+  const l = BB.worldToLocal(worldPt.clone());
+  const c = Math.round(l.x / P + 14.5);
+  if (c < 0 || c >= NC) return null;
+  let best = null, bd = 1e9;
+  for (const r of ROWS) { const d = Math.abs(ROWZ[r] - l.z); if (d < bd) { bd = d; best = r; } }
+  if (bd > 0.6 * P || Math.abs(l.x - (c - 14.5) * P) > 0.6 * P) return null;
+  return { row: best, c, id: `${best}:${c}` };
+}
+function netOf(id) {
+  if (id.startsWith('P')) return id;
+  const [r, c] = id.split(':');
+  if (RAILS.has(r)) return 'R' + r;
+  return (+r < 5 ? 'T' : 'B') + c;
+}
+const PIN_NAMES = { P5V: '5V', PGND: 'GND', PGND2: 'GND', PA0: 'A0', PA1: 'A1', PA4: 'A4 (SDA)', PA5: 'A5 (SCL)', PD7: 'D7', PD8: 'D8', PD9: 'D9', PD10: 'D10', PD11: 'D11', PD13: 'D13' };
+function lbl(id) { // insanın okuyacağı delik adı: "a4", "5V pini"
+  if (id.startsWith('P')) return PIN_NAMES[id] + ' pini';
+  const [r, c] = id.split(':');
+  if (RAILS.has(r)) return (r[0] === 't' ? 'üst ' : 'alt ') + (r[1] === '+' ? '+' : '−') + ' rayı';
+  return ROWNAME[+r] + (+c + 1);
+}
+const holeMark = new THREE.Mesh(new THREE.RingGeometry(0.006, 0.0095, 20), new THREE.MeshBasicMaterial({ color: 0x22d3ee, side: THREE.DoubleSide, depthTest: false }));
+holeMark.rotation.x = -Math.PI / 2; holeMark.renderOrder = 10; holeMark.visible = false; scene.add(holeMark);
+
+// =====================================================================
+//  GELİŞTİRME KARTI
+// =====================================================================
+const DEV = new THREE.Group(); DEV.position.set(-0.58, TABLE_Y, -0.66); scene.add(DEV);
+const pins = {};
+const PINS = [['P5V', '5V', '#fca5a5'], ['PGND', 'GND', '#93c5fd'], ['PA0', 'A0', '#86efac'], ['PA1', 'A1', '#86efac'],
+  ['PA4', 'A4 SDA', '#c4b5fd'], ['PA5', 'A5 SCL', '#c4b5fd'], ['PD7', 'D7', '#fde68a'], ['PD8', 'D8', '#fde68a'],
+  ['PD9', 'D9~', '#fdba74'], ['PD10', 'D10~', '#fdba74'], ['PD11', 'D11~', '#fdba74'], ['PD13', 'D13', '#fde68a'], ['PGND2', 'GND', '#93c5fd']];
+let onboardL, pwrLed, shortWarn;
+{
+  const boardTex = canvasTex(800, 560, (g, w, h) => {
+    g.fillStyle = '#0f6f7c'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 3;
+    for (let i = 0; i < 18; i++) { g.beginPath(); g.moveTo(120 + Math.random() * 380, 100 + Math.random() * 360); g.lineTo(120 + Math.random() * 400, 100 + Math.random() * 360); g.stroke(); }
+    g.fillStyle = '#fff'; g.font = 'bold 44px system-ui'; g.fillText('GELİŞTİRME KARTI', 60, 520);
+    g.font = '28px system-ui'; g.fillText('ON', 600, 470); g.fillText('L', 615, 200);
+  });
+  const W = 0.36, D = 0.25;
+  const pcb = new THREE.Mesh(new THREE.BoxGeometry(W, 0.008, D), [mat(0x0d5e69), mat(0x0d5e69), new THREE.MeshStandardMaterial({ map: boardTex }), mat(0x0d5e69), mat(0x0d5e69), mat(0x0d5e69)]);
+  pcb.position.y = 0.014; DEV.add(pcb);
+  [[-0.16, -0.11], [0.16, -0.11], [-0.16, 0.11], [0.16, 0.11]].forEach(([x, z]) => { const s = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.01, 10), mat(0xcccccc)); s.position.set(x, 0.005, z); DEV.add(s); });
+  box(0.07, 0.035, 0.06, mat(0xb8bcc2, { metalness: 0.8, roughness: 0.3 }), -0.15, 0.035, -0.06, DEV);
+  box(0.06, 0.03, 0.05, mat(0x111111), -0.15, 0.033, 0.07, DEV);
+  box(0.08, 0.008, 0.08, mat(0x1a1a1a), -0.02, 0.022, 0.0, DEV);
+  const chipLbl = planeLabel('MCU', 0.06, { font: 140, bg: null, color: '#bbb' }); chipLbl.rotation.x = -Math.PI / 2; chipLbl.position.set(-0.02, 0.0265, 0); DEV.add(chipLbl);
+  box(0.03, 0.025, 0.235, mat(0x111111), 0.155, 0.03, 0.0, DEV);
+  PINS.forEach(([id, name, col], i) => {
+    const z = -0.108 + i * 0.018;
+    const p = box(0.02, 0.012, 0.014, mat(0xd4a017, { metalness: 0.8, roughness: 0.3 }), 0.155, 0.047, z, DEV);
+    addTarget(p, 'pin', { pin: id });
+    const l = planeLabel(name, 0.05, { font: 140, bg: 'rgba(0,0,0,.7)', color: col, radius: 30 });
+    l.rotation.x = -Math.PI / 2; l.position.set(0.205, 0.03, z); DEV.add(l);
+    pins[id] = p;
+  });
+  const ledGeo = new THREE.BoxGeometry(0.012, 0.006, 0.008);
+  onboardL = new THREE.Mesh(ledGeo, new THREE.MeshStandardMaterial({ color: 0xffb020, emissive: 0xffb020, emissiveIntensity: 0 })); onboardL.position.set(0.09, 0.021, -0.065); DEV.add(onboardL);
+  pwrLed = new THREE.Mesh(ledGeo, new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x22c55e, emissiveIntensity: 2 })); pwrLed.position.set(0.09, 0.021, 0.085); DEV.add(pwrLed);
+  shortWarn = label('KISA DEVRE!', 0.3, { font: 120, h: 220, bg: 'rgba(200,20,30,.92)' });
+  shortWarn.position.set(0, 0.16, 0); shortWarn.visible = false; DEV.add(shortWarn);
+}
+const pinWorld = (id) => pins[id].getWorldPosition(new V3()).add(new V3(0, 0.006, 0));
+
+// =====================================================================
+//  PROGRAMLAR (karta yüklenen kodlar) + KOD EKRANI + SERİ MONİTÖR
+// =====================================================================
+const PROGRAMS = [
+  { id: 'off', name: 'Boş', code: ['void setup() { }', 'void loop() {', '  // boş: hiçbir pin sürülmüyor', '}'],
+    serial: () => 'Program boş. PROGRAM düğmesiyle bir kod seç.' },
+  { id: 'on', name: 'D13 Açık', code: ['void setup() {', '  pinMode(13, OUTPUT);', '}', 'void loop() {', '  digitalWrite(13, HIGH);', '}'],
+    d13: () => true, serial: () => 'D13 = HIGH (5V)' },
+  { id: 'blink', name: 'Yanıp Sön', code: ['void loop() {', '  digitalWrite(13, HIGH);', '  delay(500);', '  digitalWrite(13, LOW);', '  delay(500);', '}'],
+    d13: c => Math.floor(c.t * 2) % 2 === 0, serial: c => 'D13 = ' + (c.d13 ? 'HIGH  ●' : 'LOW   ○') },
+  { id: 'sweep', name: 'Servo Tarama', code: ['#include <Servo.h>', 'Servo s; // s.attach(9);', 'void loop() {', '  for (a = 0; a <= 180; a++) {', '    s.write(a); delay(15);', '  }', '  // sonra 180 → 0 geri', '}'],
+    servo: c => 90 - 90 * Math.cos(c.t * Math.PI / 2.4), serial: c => `s.write(${Math.round(c.servoTarget)})  → açı ${Math.round(c.servoTarget)}°` },
+  { id: 'potservo', name: 'Pot → Servo', code: ['void loop() {', '  int v = analogRead(A0); // 0–1023', '  int a = map(v, 0, 1023, 0, 180);', '  s.write(a);', '  Serial.println(a);', '  delay(15);', '}'],
+    servo: c => c.a0 == null ? 90 + 50 * Math.sin(c.t * 7) * Math.sin(c.t * 2.3) : c.a0 / 1023 * 180,
+    serial: c => c.a0 == null ? 'A0 boşta! Rastgele değerler okunuyor.' : `A0 = ${Math.round(c.a0)}  → açı ${Math.round(c.a0 / 1023 * 180)}°` },
+  { id: 'dist', name: 'Mesafe Ölçer', code: ['void loop() {', '  digitalWrite(7, HIGH); // TRIG', '  delayMicroseconds(10);', '  digitalWrite(7, LOW);', '  long t = pulseIn(8, HIGH); // ECHO', '  int cm = t * 0.034 / 2;', '  digitalWrite(13, cm < 20);', '}'],
+    d13: c => c.dist != null && c.dist < 20, sonar: true,
+    serial: c => c.dist == null ? 'Mesafe: 0 cm (sensör yanıt vermiyor)' : `Mesafe: ${c.dist} cm` + (c.dist < 20 ? '   YAKIN!' : '') },
+  { id: 'park', name: 'Park Sensörü', code: ['void loop() {', '  int cm = mesafeOlc();', '  if (cm < 100) {', '    digitalWrite(13, HIGH); delay(cm * 5);', '    digitalWrite(13, LOW);  delay(cm * 5);', '  }', '}'],
+    d13: c => c.dist != null && (c.dist < 10 || (c.dist < 100 && (c.t * 1000) % (c.dist * 10) < c.dist * 5)), sonar: true,
+    serial: c => c.dist == null ? 'Mesafe: 0 cm (sensör yanıt vermiyor)' : c.dist < 100 ? `Mesafe: ${c.dist} cm · bip aralığı ${c.dist * 5} ms` : `Mesafe: ${c.dist} cm · uzak, sessiz` },
+];
+PROGRAMS.find(p => p.id === 'dist').lcd = c => [`Mesafe: ${c.dist ?? 0} cm`, c.dist != null && c.dist < 20 ? 'YAKIN!' : ''];
+PROGRAMS.push(
+  { id: 'lcd', name: 'LCD Merhaba', code: ['#include <LiquidCrystal_I2C.h>', 'LiquidCrystal_I2C lcd(0x27, 16, 2);', 'void setup() { lcd.init(); lcd.backlight(); }', 'void loop() {', '  lcd.setCursor(0, 0); lcd.print("Merhaba Dunya!");', '  lcd.setCursor(0, 1); lcd.print(millis()/1000);', '}'],
+    lcd: c => ['Merhaba Dunya!', `Sure: ${Math.floor(c.pt)} sn`],
+    serial: c => c.lcdOk ? `I2C: 0x27 adresinde LCD bulundu · ${Math.floor(c.pt)} sn` : 'I2C: LCD bulunamadı! (SDA → A4, SCL → A5 bağlı mı?)' },
+  { id: 'temp', name: 'Termometre', code: ['void loop() {', '  int v = analogRead(A1);       // 0–1023', '  float mV = v * 5000.0 / 1023; // gerilim', '  float c = mV / 10;  // LM35: 10 mV/°C', '  lcd.print(c);  Serial.println(c);', '  digitalWrite(13, c > 30); // termostat', '  delay(500);', '}'],
+    d13: c => c.tempC != null && c.tempC > 30,
+    lcd: c => c.tempC == null ? ['Sicaklik: ???', 'Sensor yok!'] : [`Sicaklik:${c.tempC.toFixed(1)}°C`, c.tempC > 30 ? 'SICAK! Fan: ACIK' : 'Durum: Normal'],
+    serial: c => c.a1 == null ? `A1 boşta! Anlamsız değer: ${Math.floor(Math.random() * 1023)}` : `A1 = ${Math.round(c.a1)} → ${Math.round(c.a1 * 5000 / 1023)} mV → ${c.tempC.toFixed(1)} °C` + (c.tempC > 30 ? '  SICAK!' : '') },
+);
+const hue = h => [0, 4, 2].map(o => THREE.MathUtils.clamp(Math.abs(((h * 6 + o) % 6) - 3) - 1, 0, 1));
+PROGRAMS.push(
+  { id: 'rgb', name: 'RGB Gökkuşağı', code: ['void loop() {', '  for (int h = 0; h < 360; h++) {', '    renkHesapla(h);     // tonu R, G, B\'ye çevir', '    analogWrite(9, r);  // kırmızı', '    analogWrite(10, g); // yeşil', '    analogWrite(11, b); // mavi', '    delay(10);', '  }', '}'],
+    pins: c => { const [r, g, b] = hue((c.pt * 0.22) % 1); return { PD9: r, PD10: g, PD11: b }; },
+    serial: c => `R = ${Math.round(c.pins.PD9 * 255)}   G = ${Math.round(c.pins.PD10 * 255)}   B = ${Math.round(c.pins.PD11 * 255)}` },
+  { id: 'motor', name: 'Motor Hız (PWM)', code: ['void loop() {', '  int v = analogRead(A0);  // pot (yoksa rampa)', '  int hiz = map(v, 0, 1023, 0, 255);', '  analogWrite(9, hiz); // transistöre PWM', '  Serial.println(hiz);', '  delay(20);', '}'],
+    pins: c => ({ PD9: c.a0 != null ? c.a0 / 1023 : 0.5 - 0.5 * Math.cos(c.pt * 1.3) }),
+    serial: c => `analogWrite(9, ${Math.round(c.pins.PD9 * 255)})  → hız %${Math.round(c.pins.PD9 * 100)}` + (c.a0 == null ? '  (pot yok: otomatik rampa)' : '') },
+);
+let prog = PROGRAMS[0], progStart = performance.now();
+const codeTex = canvasTex(1000, 700, () => {});
+{
+  const g = new THREE.Group(); g.position.set(-0.6, TABLE_Y + 0.33, -1.0); g.lookAt(-0.3, 1.5, 0.2); scene.add(g);
+  box(0.52, 0.37, 0.015, mat(0x16181c), 0, 0, -0.008, g);
+  g.add(new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.35), new THREE.MeshBasicMaterial({ map: codeTex })));
+  box(0.02, 0.3, 0.02, mat(0x2a2e35), 0, -0.25, -0.03, g);
+}
+const TOK = /(\/\/.*$|"[^"]*"|\b\d+(?:\.\d+)?\b|\b(?:HIGH|LOW|OUTPUT)\b|\b(?:void|int|long|for|if)\b|#include|\b(?:digitalWrite|delay|delayMicroseconds|analogRead|analogWrite|renkHesapla|map|pulseIn|pinMode|write|println|attach|mesafeOlc|loop|setup)\b)/;
+function drawCode(serialText) {
+  const g = codeTex.canvas.getContext('2d');
+  g.fillStyle = '#0f1419'; g.fillRect(0, 0, 1000, 700);
+  g.fillStyle = '#1b2430'; g.fillRect(0, 0, 1000, 62);
+  g.fillStyle = '#5eead4'; g.font = 'bold 30px system-ui'; g.fillText(prog.id + '.ino', 24, 42);
+  g.fillStyle = '#94a3b8'; g.textAlign = 'right'; g.fillText('Program: ' + prog.name, 976, 42); g.textAlign = 'left';
+  g.font = '29px Menlo, monospace';
+  prog.code.forEach((l, i) => {
+    const y = 108 + i * 42; let x = 26;
+    for (const tok of l.split(TOK)) {
+      if (!tok) continue;
+      g.fillStyle = tok.startsWith('//') ? '#64748b' : /^(void|int|long|for|if|#include)$/.test(tok) ? '#c792ea' : /^(HIGH)$/.test(tok) ? '#f87171' : /^(LOW|OUTPUT)$/.test(tok) ? '#60a5fa'
+        : /^\d/.test(tok) ? '#f78c6c' : TOK.test(tok) ? '#82aaff' : '#e2e8f0';
+      g.fillText(tok, x, y); x += g.measureText(tok).width;
+    }
+  });
+  g.fillStyle = '#05080b'; g.fillRect(0, 470, 1000, 230);
+  g.fillStyle = '#1b2430'; g.fillRect(0, 470, 1000, 46);
+  g.fillStyle = '#5eead4'; g.font = 'bold 26px system-ui'; g.fillText('SERİ MONİTÖR', 24, 502);
+  g.fillStyle = '#a7f3d0'; g.font = '32px Menlo, monospace'; wrap(g, '> ' + serialText, 24, 565, 950, 42);
+  codeTex.needsUpdate = true;
+}
+
+// =====================================================================
+//  PARÇALAR
+// =====================================================================
+const TYPES = {
+  ledR:  { pins: [0, 1], name: 'Kırmızı LED', color: 0xff2a2a, pol: true },
+  ledG:  { pins: [0, 1], name: 'Yeşil LED', color: 0x22ff55, pol: true },
+  res:   { pins: [0, 4], name: '220Ω Direnç' },
+  btn:   { pins: [0, 2], name: 'Buton' },
+  buz:   { pins: [0, 2], name: 'Buzzer', pol: true },
+  pot:   { pins: [0, 1, 2], name: 'Potansiyometre' },
+  servo: { pins: [0, 1, 2], name: 'Servo Motor' },
+  sonar: { pins: [0, 1, 2, 3], name: 'Ultrasonik Sensör' },
+  lcd:   { pins: [0, 1, 2, 3], name: 'LCD Ekran (I2C)' },
+  temp:  { pins: [0, 1, 2], name: 'Sıcaklık Sensörü (LM35)' },
+  rgb:   { pins: [0, 1, 2, 3], name: 'RGB LED' },
+  motor: { pins: [0, 2], name: 'DC Motor' },
+  npn:   { pins: [0, 1, 2], name: 'NPN Transistör' },
+};
+const RGBN = ['kırmızı', 'yeşil', 'mavi'];
+for (const T of Object.values(TYPES)) T.span = T.pins.at(-1);
+const POT_MAX = 10000;
+const legM = mat(0xc9ccd1, { metalness: 0.9, roughness: 0.25 });
+const glowTex = canvasTex(128, 128, (g) => {
+  const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.3, 'rgba(255,255,255,.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+});
+function leg(x, h, parent, m = legM) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.0018, 0.0018, h, 6), m); l.position.set(x, h / 2, 0); parent.add(l); return l; }
+function plusMark(g, x, y) {
+  const plus = planeLabel('+', 0.02, { font: 200, w: 256, h: 256, bg: 'rgba(220,38,38,.9)', radius: 128 });
+  plus.position.set(x, y, 0.004); plus.renderOrder = 5; g.add(plus); return plus;
+}
+function tube(points, r, m, parent) {
+  const t = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 16, r, 6), m); parent.add(t); return t;
+}
+
+function buildPart(type, ghost = false) {
+  const T = TYPES[type], g = new THREE.Group(), span = T.span * P;
+  const gm = (c, o = {}) => ghost ? new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.45, depthWrite: false }) : mat(c, o);
+  const lm = ghost ? gm(0xcccccc) : legM;
+  const vis = {};
+  if (type === 'ledR' || type === 'ledG') {
+    leg(0, 0.03, g, lm); leg(span, 0.024, g, lm);
+    const bm = ghost ? gm(T.color) : new THREE.MeshStandardMaterial({ color: T.color, emissive: T.color, emissiveIntensity: 0.05, transparent: true, opacity: 0.85, roughness: 0.2 });
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.012, 20), bm); body.position.set(span / 2, 0.034, 0); g.add(body);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.011, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), bm); dome.position.set(span / 2, 0.04, 0); g.add(dome);
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.0128, 0.0128, 0.003, 20), bm); rim.position.set(span / 2, 0.0285, 0); g.add(rim);
+    if (!ghost) plusMark(g, -0.004, 0.06);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: T.color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    glow.scale.setScalar(0.09); glow.position.set(span / 2, 0.04, 0); glow.visible = false; g.add(glow);
+    Object.assign(vis, { bm, glow });
+  } else if (type === 'res') {
+    leg(0, 0.012, g, lm); leg(span, 0.012, g, lm);
+    [[0, span / 2 - 0.018], [span / 2 + 0.018, span]].forEach(([a, b]) => { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.0018, 0.0018, b - a, 6), lm); w.rotation.z = Math.PI / 2; w.position.set((a + b) / 2, 0.012, 0); g.add(w); });
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.007, 0.024, 6, 12), gm(0xe6d3a3)); body.rotation.z = Math.PI / 2; body.position.set(span / 2, 0.012, 0); g.add(body);
+    if (!ghost) [[0xd62828, -0.009], [0xd62828, -0.004], [0x6b3a1e, 0.001], [0xd4a017, 0.01]].forEach(([c, dx]) => {
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.0074, 0.0074, 0.0025, 14), mat(c)); b.rotation.z = Math.PI / 2; b.position.set(span / 2 + dx, 0.012, 0); g.add(b);
+    });
+  } else if (type === 'btn') {
+    leg(0, 0.01, g, lm); leg(span, 0.01, g, lm);
+    box(span + 0.014, 0.01, 0.03, gm(0x1a1a1a), span / 2, 0.009, 0, g);
+    const capB = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.009, 20), gm(0xd62828)); capB.position.set(span / 2, 0.0185, 0); g.add(capB);
+    Object.assign(vis, { capB });
+  } else if (type === 'buz') {
+    leg(0, 0.014, g, lm); leg(span, 0.011, g, lm);
+    const body = new THREE.Group(); body.position.set(span / 2, 0, 0); g.add(body);
+    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.02, 28), gm(0x161616, { roughness: 0.5 })); cyl.position.y = 0.022; body.add(cyl);
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.002, 16), gm(0x050505)); top.position.y = 0.0325; body.add(top);
+    if (!ghost) {
+      const st = planeLabel('BUZZER', 0.03, { font: 150, h: 256, bg: null, color: '#ddd' }); st.rotation.x = -Math.PI / 2; st.position.set(0, 0.0325, 0.011); body.add(st);
+      plusMark(g, -0.004, 0.05);
+      const waves = new THREE.Group(); waves.position.set(0, 0.04, 0); waves.visible = false; body.add(waves);
+      [0.012, 0.02, 0.028].forEach(r => { const w = new THREE.Mesh(new THREE.TorusGeometry(r, 0.0012, 6, 28), new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.8 })); w.rotation.x = Math.PI / 2; waves.add(w); });
+      Object.assign(vis, { body, waves });
+    }
+  } else if (type === 'pot') {
+    leg(0, 0.01, g, lm); leg(P, 0.01, g, lm); leg(span, 0.01, g, lm);
+    box(span + 0.016, 0.014, 0.032, gm(0x1d4ed8, { roughness: 0.5 }), span / 2, 0.015, 0, g);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.012, 14), gm(0xb8bcc2, { metalness: 0.8 })); shaft.position.set(span / 2, 0.027, 0); g.add(shaft);
+    const knob = new THREE.Group(); knob.position.set(span / 2, 0.036, 0); g.add(knob);
+    knob.add(new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.014, 0.012, 24), gm(0x27272a, { roughness: 0.6 })));
+    const ind = new THREE.Mesh(new THREE.BoxGeometry(0.0025, 0.0025, 0.011), ghost ? gm(0xffffff) : new THREE.MeshBasicMaterial({ color: 0xffffff })); ind.position.set(0, 0.0065, -0.006); knob.add(ind);
+    if (!ghost) {
+      const arc = new THREE.Mesh(new THREE.RingGeometry(0.017, 0.0195, 32, 1, Math.PI * 0.75, Math.PI * 1.5), new THREE.MeshBasicMaterial({ color: 0x93c5fd, side: THREE.DoubleSide }));
+      arc.rotation.x = -Math.PI / 2; arc.position.set(span / 2, 0.0225, 0); g.add(arc);
+    }
+    Object.assign(vis, { knob });
+  } else if (type === 'servo') {
+    // 3 pinli kablo ucu (kahverengi GND, kırmızı 5V, turuncu sinyal) + gövde + kol
+    [0, P, span].forEach(x => leg(x, 0.01, g, lm));
+    box(span + 0.012, 0.012, 0.012, gm(0x111111), span / 2, 0.014, 0, g);
+    const cols = [0x6b3a1e, 0xd62828, 0xf59e0b];
+    if (!ghost) cols.forEach((c, i) => tube([new V3(i * P, 0.02, 0), new V3(i * P, 0.032, -0.012), new V3(P + (i - 1) * 0.006, 0.03, -0.04)], 0.0022, mat(c), g));
+    const bodyG = new THREE.Group(); bodyG.position.set(P, 0, -0.06); g.add(bodyG);
+    [-0.022, 0.022].forEach(x => box(0.004, 0.016, 0.004, gm(0x334155), x, 0.008, 0, bodyG));
+    box(0.06, 0.03, 0.032, gm(0x2563eb, { roughness: 0.45 }), 0, 0.031, 0, bodyG);
+    box(0.078, 0.004, 0.032, gm(0x1d4ed8), 0, 0.034, 0, bodyG);
+    const hornG = new THREE.Group(); hornG.position.set(0.014, 0.048, 0); bodyG.add(hornG);
+    hornG.add(new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.006, 18), gm(0xf8fafc)));
+    const arm = box(0.006, 0.004, 0.05, gm(0xf8fafc), 0, 0.003, -0.022, hornG);
+    if (!ghost) {
+      const t = planeLabel('SERVO', 0.04, { font: 160, h: 256, bg: null, color: '#e0f2fe' }); t.position.set(-0.008, 0.031, 0.0165); bodyG.add(t);
+      const pl = planeLabel('GND  5V  SİN', 0.06, { font: 120, h: 200, bg: 'rgba(0,0,0,.6)', color: '#fde68a' }); pl.position.set(span / 2, 0.03, 0.012); g.add(pl);
+    }
+    Object.assign(vis, { hornG, arm });
+  } else if (type === 'sonar') {
+    [0, P, 2 * P, span].forEach(x => leg(x, 0.012, g, lm));
+    const pcbG = new THREE.Group(); pcbG.position.set(span / 2, 0, 0); g.add(pcbG);
+    box(0.095, 0.045, 0.003, gm(0x1e3a8a), 0, 0.034, 0, pcbG);
+    const eyeM = gm(0xc0c4ca, { metalness: 0.8, roughness: 0.3 });
+    [-0.023, 0.023].forEach(x => {
+      const eye = new THREE.Mesh(new THREE.CylinderGeometry(0.0125, 0.0125, 0.014, 24), eyeM); eye.rotation.x = Math.PI / 2; eye.position.set(x, 0.036, -0.0085); pcbG.add(eye);
+      const mesh = new THREE.Mesh(new THREE.CircleGeometry(0.0105, 20), gm(0x222222)); mesh.position.set(x, 0.036, -0.0157); mesh.rotation.y = Math.PI; pcbG.add(mesh);
+    });
+    box(0.012, 0.008, 0.004, gm(0xc0c4ca), 0, 0.05, -0.004, pcbG);
+    if (!ghost) {
+      const t = planeLabel('HC-SR04', 0.05, { font: 160, h: 220, bg: null, color: '#e0f2fe' }); t.position.set(0, 0.046, 0.0017); pcbG.add(t);
+      const pl = planeLabel('VCC TRIG ECHO GND', 0.085, { font: 110, h: 150, bg: null, color: '#fde68a' }); pl.position.set(0, 0.02, 0.0017); pcbG.add(pl);
+      const arrow = planeLabel('algılama yönü ↑ (arkaya)', 0.09, { font: 90, h: 150, bg: 'rgba(0,0,0,.55)', color: '#a7f3d0' });
+      arrow.rotation.x = -Math.PI / 2; arrow.position.set(0, 0.003, -0.03); pcbG.add(arrow);
+    }
+  } else if (type === 'lcd') {
+    [0, P, 2 * P, span].forEach(x => leg(x, 0.012, g, lm));
+    const lg = new THREE.Group(); lg.position.set(span / 2, 0.01, 0); lg.rotation.x = -0.3; g.add(lg);
+    box(0.17, 0.075, 0.004, gm(0x1d4ed8), 0, 0.046, 0, lg);
+    box(0.145, 0.045, 0.008, gm(0x111827), 0, 0.053, 0.004, lg);
+    box(0.05, 0.03, 0.012, gm(0x111111), 0, 0.035, -0.009, lg);
+    if (!ghost) {
+      const tex = canvasTex(512, 128, (q) => { q.fillStyle = '#0b1a2e'; q.fillRect(0, 0, 512, 128); });
+      const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.0325), new THREE.MeshBasicMaterial({ map: tex })); scr.position.set(0, 0.053, 0.0085); lg.add(scr);
+      const pl = planeLabel('GND  VCC  SDA  SCL', 0.08, { font: 110, h: 140, bg: null, color: '#fde68a' }); pl.position.set(0, 0.018, 0.0025); lg.add(pl);
+      Object.assign(vis, { lcdTex: tex, lcdCanvas: tex.canvas });
+    }
+  } else if (type === 'temp') {
+    [0, P, span].forEach(x => leg(x, 0.016, g, lm));
+    const bodyM = ghost ? gm(0x111111) : new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.4, emissive: 0xff3300, emissiveIntensity: 0 });
+    const half = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.026, 24, 1, false, Math.PI / 2, Math.PI), bodyM); half.position.set(span / 2, 0.029, 0); g.add(half);
+    const flat = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.026, 0.002), bodyM); flat.position.set(span / 2, 0.029, 0); g.add(flat);
+    if (!ghost) {
+      const t = planeLabel('LM35', 0.026, { font: 170, h: 256, bg: null, color: '#ddd' }); t.position.set(span / 2, 0.031, 0.0015); g.add(t);
+      const pl = planeLabel('+5V  ÇIKIŞ  GND', 0.07, { font: 110, h: 150, bg: 'rgba(0,0,0,.6)', color: '#fde68a' }); pl.position.set(span / 2, 0.052, 0.002); g.add(pl);
+      Object.assign(vis, { bodyM });
+    }
+  } else if (type === 'rgb') {
+    const bx = span / 2;
+    [0, P, 2 * P, span].forEach((x, i) => tube([new V3(x, 0, 0), new V3(x, 0.012, 0), new V3(bx + (i - 1.5) * 0.006, i === 1 ? 0.03 : 0.027, 0)], 0.0018, lm, g));
+    const bm = ghost ? gm(0xffffff) : new THREE.MeshStandardMaterial({ color: 0xe2e8f0, emissive: 0x000000, emissiveIntensity: 1, transparent: true, opacity: 0.82, roughness: 0.25 });
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.0135, 0.0135, 0.014, 22), bm); body.position.set(bx, 0.035, 0); g.add(body);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.0135, 22, 12, 0, Math.PI * 2, 0, Math.PI / 2), bm); dome.position.set(bx, 0.042, 0); g.add(dome);
+    if (!ghost) {
+      const pl = planeLabel('R   −   G   B', 0.075, { font: 120, h: 150, bg: 'rgba(0,0,0,.6)', color: '#fde68a' }); pl.position.set(bx, 0.07, 0.004); g.add(pl);
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+      glow.scale.setScalar(0.1); glow.position.set(bx, 0.042, 0); glow.visible = false; g.add(glow);
+      Object.assign(vis, { bm, glow });
+    }
+  } else if (type === 'motor') {
+    leg(0, 0.012, g, lm); leg(span, 0.012, g, lm);
+    box(span + 0.012, 0.01, 0.01, gm(0x111111), span / 2, 0.014, 0, g);
+    if (!ghost) [[0, 0xd62828], [span, 0x111111]].forEach(([x, c]) => tube([new V3(x, 0.019, 0), new V3(x, 0.03, -0.015), new V3(span / 2 + (x ? 0.006 : -0.006), 0.03, -0.05)], 0.0022, mat(c), g));
+    const mg = new THREE.Group(); mg.position.set(span / 2, 0, -0.075); g.add(mg);
+    box(0.05, 0.01, 0.034, gm(0x334155), 0, 0.005, 0, mg);
+    const can = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.05, 24), gm(0xc0c4ca, { metalness: 0.8, roughness: 0.3 })); can.rotation.z = Math.PI / 2; can.position.set(0, 0.031, 0); mg.add(can);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.008, 24), gm(0x1f2937)); cap.rotation.z = Math.PI / 2; cap.position.set(-0.028, 0.031, 0); mg.add(cap);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.0022, 0.0022, 0.02, 8), gm(0xe5e7eb, { metalness: 0.9 })); shaft.rotation.z = Math.PI / 2; shaft.position.set(0.034, 0.031, 0); mg.add(shaft);
+    const rotor = new THREE.Group(); rotor.position.set(0.045, 0.031, 0); mg.add(rotor);
+    rotor.add(new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.008, 14).rotateZ(Math.PI / 2), gm(0xf97316)));
+    [0, Math.PI].forEach((a, i) => { const bl = box(0.003, 0.034, 0.012, gm(i ? 0xf97316 : 0xfde047), 0, 0, 0, rotor); bl.position.set(0, Math.cos(a) * 0.02, Math.sin(a) * 0.02); bl.rotation.y = 0.35; });
+    if (!ghost) { const pl = planeLabel('+  DC MOTOR  −', 0.07, { font: 110, h: 150, bg: 'rgba(0,0,0,.6)', color: '#fde68a' }); pl.position.set(span / 2, 0.03, 0.007); g.add(pl); }
+    Object.assign(vis, { rotor });
+  } else if (type === 'npn') {
+    [0, P, span].forEach(x => leg(x, 0.016, g, lm));
+    const bodyM = gm(0x111111, { roughness: 0.4 });
+    const half = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.026, 24, 1, false, Math.PI / 2, Math.PI), bodyM); half.position.set(span / 2, 0.029, 0); g.add(half);
+    const flat = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.026, 0.002), bodyM); flat.position.set(span / 2, 0.029, 0); g.add(flat);
+    if (!ghost) {
+      const t = planeLabel('2N2222', 0.028, { font: 150, h: 256, bg: null, color: '#ddd' }); t.position.set(span / 2, 0.031, 0.0015); g.add(t);
+      const pl = planeLabel('E    B    C', 0.06, { font: 120, h: 150, bg: 'rgba(0,0,0,.6)', color: '#fde68a' }); pl.position.set(span / 2, 0.052, 0.002); g.add(pl);
+    }
+  }
+  if (!ghost) {
+    const tall = type === 'sonar' ? 0.07 : type === 'lcd' ? 0.1 : 0.06;
+    const deep = type === 'servo' || type === 'motor' ? 0.11 : 0.04;
+    const wide = type === 'lcd' ? 0.18 : span + 0.026;
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(wide, tall, deep), new THREE.MeshBasicMaterial({ visible: false }));
+    hit.position.set(span / 2, tall / 2, type === 'servo' || type === 'motor' ? -0.035 : 0); g.add(hit); vis.hit = hit;
+  }
+  g.userData.vis = vis;
+  return g;
+}
+
+const parts = [], wires = [];
+const occ = new Map(); // delik → sahibi
+let dirty = true;
+const holesFor = (type, row, c) => TYPES[type].pins.map(o => `${row}:${c + o}`);
+function canPlace(type, row, c) {
+  if (RAILS.has(row)) return false;
+  if (c + TYPES[type].span >= NC) return false;
+  return holesFor(type, row, c).every(h => !occ.has(h));
+}
+function placePart(type, row, c) {
+  row = String(row);
+  const T = TYPES[type], g = buildPart(type);
+  g.position.copy(holeLocal(row, c)); BB.add(g);
+  const legs = holesFor(type, row, c);
+  const p = { type, row, c, span: T.span, legs, a: legs[0], b: legs.at(-1), w: legs.length === 3 ? legs[1] : null,
+    group: g, flipped: false, burnt: false, pressed: false, pos: 0.5, angle: 90, temp: 22 + Math.random(), speed: 0, chBurnt: [false, false, false] };
+  p.ch = [0, 1, 2].map(i => ({ rgb: p, i })); p.mf = { motor: p, d: 1 }; p.mb = { motor: p, d: -1 };
+  addTarget(g.userData.vis.hit, 'part', { part: p });
+  legs.forEach(h => occ.set(h, p));
+  parts.push(p); dirty = true;
+  blip(880, 0.05, 'square', 0.07); haptic(0.4, 30);
+  return p;
+}
+function removePart(p) {
+  if (!parts.includes(p)) return;
+  BB.remove(p.group); removeTarget(p.group.userData.vis.hit);
+  p.legs.forEach(h => { if (occ.get(h) === p) occ.delete(h); });
+  parts.splice(parts.indexOf(p), 1); dirty = true;
+}
+function flipPart(p) {
+  if (!TYPES[p.type].pol) { setStatus('Sadece LED ve buzzer çevrilebilir (+ bacağın yönü)'); return; }
+  p.flipped = !p.flipped;
+  p.group.rotation.y = p.flipped ? Math.PI : 0;
+  p.group.position.copy(holeLocal(p.row, p.flipped ? p.c + p.span : p.c));
+  dirty = true; blip(700, 0.06);
+}
+const anode = p => p.flipped ? p.b : p.a;
+const cathode = p => p.flipped ? p.a : p.b;
+const partsT = t => parts.filter(p => p.type === t);
+const leds = () => parts.filter(p => p.type.startsWith('led') && !p.burnt);
+const partName = p => TYPES[p.type].name;
+
+// ---------- Kablolar ----------
+const WIRE_COLORS = [0xe63946, 0x111111, 0x2563eb, 0x16a34a, 0xf59e0b, 0xffffff, 0x9333ea];
+let wireColorIdx = 0;
+const endWorld = (id) => { if (id.startsWith('P')) return pinWorld(id); const [r, c] = id.split(':'); return holeWorld(r, +c); };
+function wireGeo(a, b, r) {
+  const mid = a.clone().add(b).multiplyScalar(0.5); mid.y += 0.03 + a.distanceTo(b) * 0.25;
+  return new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a.clone().add(new V3(0, 0.004, 0)), mid, b.clone().add(new V3(0, 0.004, 0))), 24, r, 6);
+}
+function addWire(a, b) {
+  const color = WIRE_COLORS[wireColorIdx++ % WIRE_COLORS.length];
+  const pa = endWorld(a), pb = endWorld(b);
+  const mesh = new THREE.Mesh(wireGeo(pa, pb, 0.0028), mat(color, { roughness: 0.45 }));
+  const hit = new THREE.Mesh(wireGeo(pa, pb, 0.009), new THREE.MeshBasicMaterial({ visible: false }));
+  const grp = new THREE.Group(); grp.add(mesh, hit);
+  [pa, pb].forEach(p => { const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.0035, 0.0035, 0.012, 8), mat(0xb0b4ba, { metalness: 0.8 })); tip.position.copy(p).add(new V3(0, 0.004, 0)); grp.add(tip); });
+  scene.add(grp);
+  const w = { a, b, group: grp };
+  addTarget(hit, 'wire', { wire: w });
+  [a, b].forEach(id => { if (!id.startsWith('P')) occ.set(id, w); });
+  wires.push(w); dirty = true;
+  blip(990, 0.06, 'triangle'); haptic(0.4, 30);
+  return w;
+}
+function removeWire(w) {
+  if (!wires.includes(w)) return;
+  scene.remove(w.group); removeTarget(w.group.children[1]);
+  [w.a, w.b].forEach(id => { if (occ.get(id) === w) occ.delete(id); });
+  wires.splice(wires.indexOf(w), 1); dirty = true;
+}
+const previewWire = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.6 }));
+previewWire.visible = false; scene.add(previewWire);
+
+// =====================================================================
+//  DEVRE ÇÖZÜCÜ
+//  Kablolar ve breadboard şeritleri düğümleri birleştirir. Direnç/pot/buton
+//  iki yönlü, LED ve buzzer tek yönlü (anot → katot) kenardır. Her yük için
+//  kaynaktan geçen en düşük toplam direnç bulunur → akım ve parlaklık.
+// =====================================================================
+function buildNets() {
+  const parent = new Map();
+  const find = (n) => { if (!parent.has(n)) parent.set(n, n); while (parent.get(n) !== n) { parent.set(n, parent.get(parent.get(n))); n = parent.get(n); } return n; };
+  const union = (a, b) => parent.set(find(a), find(b));
+  union('PGND', 'PGND2');
+  wires.forEach(w => union(netOf(w.a), netOf(w.b)));
+  return find;
+}
+let NET = buildNets();
+const same = (a, b) => NET(netOf(a)) === NET(netOf(b));
+
+const MODULES = ['servo', 'sonar', 'lcd', 'temp'];
+// pins: { PD13: 0..1, PD9: 0..1, ... } → çıkış pinlerinin seviyesi (PWM = ara değer)
+function solve({ d13v = false, pins = null, pressAll = null, potOverride = null } = {}) {
+  const find = buildNets();
+  const G = find('PGND');
+  const lv = pins || { PD13: d13v ? 1 : 0 };
+  const srcs = [{ n: find('P5V'), L: 1, pin: false }];
+  for (const [k, v] of Object.entries(lv)) if (v > 0) srcs.push({ n: find(k), L: v, pin: k });
+  const edges = [], trans = [];
+  for (const p of parts) {
+    const na = find(netOf(p.a)), nb = find(netOf(p.b));
+    if (p.type === 'res') edges.push({ u: na, v: nb, R: 220 });
+    else if (p.type === 'pot') {
+      const nw = find(netOf(p.w)), pos = potOverride?.get(p) ?? p.pos;
+      edges.push({ u: na, v: nw, R: pos * POT_MAX }, { u: nw, v: nb, R: (1 - pos) * POT_MAX });
+    }
+    else if (p.type === 'btn') { if (pressAll === null ? p.pressed : pressAll) edges.push({ u: na, v: nb, R: 0 }); }
+    else if (p.type === 'npn') trans.push(p);
+    else if (MODULES.includes(p.type)) { /* modül: akım yolu yok */ }
+    else if (p.type === 'rgb') { [0, 2, 3].forEach((li, i) => { if (!p.chBurnt[i]) edges.push({ u: find(netOf(p.legs[li])), v: find(netOf(p.legs[1])), R: 0, dir: true, load: p.ch[i] }); }); }
+    else if (p.type === 'motor') edges.push({ u: na, v: nb, R: 15, dir: true, load: p.mf }, { u: nb, v: na, R: 15, dir: true, load: p.mb });
+    else if (!p.burnt) edges.push({ u: find(netOf(anode(p))), v: find(netOf(cathode(p))), R: 0, dir: true, load: p });
+  }
+  const skip = (e, ex, noLoads, noT) => (e.load && (noLoads || e.load === ex || (ex?.motor && e.load.motor === ex.motor))) || (noT && e.tr);
+  function dist(starts, ex, rev, noLoads = false, noT = false) {
+    const d = new Map(), done = new Set();
+    starts.forEach(s => d.set(s, 0));
+    for (;;) {
+      let n = null, best = Infinity;
+      for (const [k, v] of d) if (!done.has(k) && v < best) { best = v; n = k; }
+      if (n === null) break; done.add(n);
+      for (const e of edges) {
+        if (skip(e, ex, noLoads, noT)) continue;
+        let nx = null;
+        if (e.dir) { if (!rev && e.u === n) nx = e.v; else if (rev && e.v === n) nx = e.u; }
+        else if (e.u === n) nx = e.v; else if (e.v === n) nx = e.u;
+        if (nx !== null && best + e.R < (d.get(nx) ?? Infinity)) d.set(nx, best + e.R);
+      }
+    }
+    return d;
+  }
+  // Transistör: baza bir kaynaktan akım geliyorsa kollektör → emiter iletir (anahtar)
+  const tinfo = new Map();
+  for (const t of trans) {
+    const nb = find(netOf(t.legs[1])); let gate = 0, baseR = Infinity;
+    for (const s of srcs) { const d = dist([s.n], null, false, true).get(nb); if (d != null) { gate = Math.max(gate, s.L); baseR = Math.min(baseR, d); } }
+    tinfo.set(t, { gate, baseR, noBaseR: gate > 0 && baseR < 50 });
+    if (gate > 0) edges.push({ u: find(netOf(t.legs[2])), v: find(netOf(t.legs[0])), R: 0, dir: true, tr: t, g: gate });
+  }
+  const tGate = Math.max(0, ...edges.filter(e => e.tr).map(e => e.g));
+  const allS = srcs.map(s => s.n);
+  const short = allS.includes(G) || (dist(allS, null, false, true).get(G) ?? Infinity) < 1;
+  const loads = new Map();
+  for (const e of edges) if (e.load) {
+    const B = dist([G], e.load, true), Bn = dist([G], e.load, true, false, true);
+    const bR = B.get(e.v) ?? Infinity;
+    let best = null;
+    for (const s of srcs) {
+      const F = dist([s.n], e.load, false); const fR = F.get(e.u) ?? Infinity;
+      if (fR + bR === Infinity) continue;
+      const viaT = (dist([s.n], e.load, false, false, true).get(e.u) == null) || (Bn.get(e.v) == null);
+      const level = s.L * (viaT ? tGate : 1);
+      if (!best || level > best.level || (level === best.level && fR + bR < best.R)) best = { R: fR + bR, level, pin: s.pin, viaT };
+    }
+    const Fany = dist(allS, e.load, false);
+    const on = !short && !!best && best.level > 0;
+    const R = best ? best.R : Infinity;
+    const I = on ? 3 / Math.max(R, 1) : 0;
+    const bright = on ? best.level * Math.min(1, Math.sqrt(I / 0.0136)) : 0;
+    const reversed = !on && Fany.has(e.v) && B.has(e.u);
+    loads.set(e.load, { on, R, level: best?.level ?? 0, bright, withR: on && R >= 50, reversed, hasSrc: Fany.has(e.u), hasGnd: B.has(e.v), pin: best?.pin, viaT: best?.viaT });
+  }
+  return { short, leds: loads, tinfo };
+}
+
+// Modüllerin kablolaması
+function servoWiring(p) { return { gnd: same(p.legs[0], 'PGND'), vcc: same(p.legs[1], 'P5V'), sig: same(p.legs[2], 'PD9'), rev: same(p.legs[0], 'P5V') && same(p.legs[1], 'PGND') }; }
+function sonarWiring(p) { return { vcc: same(p.legs[0], 'P5V'), trig: same(p.legs[1], 'PD7'), echo: same(p.legs[2], 'PD8'), gnd: same(p.legs[3], 'PGND'), rev: same(p.legs[0], 'PGND') && same(p.legs[3], 'P5V') }; }
+function lcdWiring(p) { return { gnd: same(p.legs[0], 'PGND'), vcc: same(p.legs[1], 'P5V'), sda: same(p.legs[2], 'PA4'), scl: same(p.legs[3], 'PA5'), swapped: same(p.legs[2], 'PA5') && same(p.legs[3], 'PA4'), rev: same(p.legs[0], 'P5V') && same(p.legs[1], 'PGND') }; }
+function tempWiring(p) { return { vcc: same(p.legs[0], 'P5V'), out: same(p.legs[1], 'PA1'), gnd: same(p.legs[2], 'PGND'), rev: same(p.legs[0], 'PGND') && same(p.legs[2], 'P5V') }; }
+function readA1() {
+  if (same('PA1', 'P5V')) return 1023;
+  if (same('PA1', 'PGND')) return 0;
+  for (const p of partsT('temp')) { const w = tempWiring(p); if (w.vcc && w.out && w.gnd) return p.temp * 1023 / 500; }
+  return null;
+}
+const partPos = p => parts.includes(p) ? p.group.localToWorld(new V3(p.span * P / 2, p.type === 'lcd' ? 0.06 : 0.03, 0)) : null;
+function drawLcd(v, state, lines) {
+  const key = state + '|' + lines.join('|'); if (v.lcdKey === key) return; v.lcdKey = key;
+  const g = v.lcdCanvas.getContext('2d'), W = 512, H = 128, cw = (W - 32) / 16, ch = (H - 24) / 2;
+  g.fillStyle = state === 'off' ? '#0b1a2e' : '#1d5fe0'; g.fillRect(0, 0, W, H);
+  for (let r = 0; r < 2; r++) for (let c = 0; c < 16; c++) {
+    const x = 16 + c * cw, y = 12 + r * ch;
+    if (state === 'blocks' && r === 0) { g.fillStyle = 'rgba(235,242,255,.95)'; g.fillRect(x + 2, y + 4, cw - 4, ch - 8); }
+    else if (state !== 'off') { g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(x + 2, y + 4, cw - 4, ch - 8); }
+  }
+  if (state === 'text') {
+    g.fillStyle = '#f0f6ff'; g.font = 'bold 38px Menlo, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    lines.forEach((l, r) => [...String(l).padEnd(16).slice(0, 16)].forEach((chr, c) => g.fillText(chr, 16 + c * cw + cw / 2, 12 + r * ch + ch / 2 + 2)));
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+  }
+  v.lcdTex.needsUpdate = true;
+}
+function readA0() {
+  if (same('PA0', 'P5V')) return 1023;
+  if (same('PA0', 'PGND')) return 0;
+  for (const p of partsT('pot')) {
+    if (!same(p.w, 'PA0')) continue;
+    if (same(p.a, 'P5V') && same(p.b, 'PGND')) return (1 - p.pos) * 1023;
+    if (same(p.b, 'P5V') && same(p.a, 'PGND')) return p.pos * 1023;
+  }
+  return null; // boşta
+}
+
+// ---------- Ultrasonik: engel + ses dalgaları ----------
+let obstacleT = 0.3, obstacleAuto = 0;
+const obstacle = new THREE.Group(); obstacle.visible = false; scene.add(obstacle);
+{
+  const m = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.02), new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x854d0e, emissiveIntensity: 0.3 }));
+  obstacle.add(m); addTarget(m, 'obstacle');
+  const t = planeLabel('ENGEL\nsürükle', 0.08, { font: 90, h: 200, w: 512, bg: null, color: '#422006' }); t.position.z = 0.0105; obstacle.add(t);
+}
+const sonarRings = [0, 1, 2].map(() => {
+  const r = new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.0015, 6, 32), new THREE.MeshBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.8 }));
+  r.visible = false; scene.add(r); return r;
+});
+const SONAR_DIR = new V3(0, 0, -1);
+const sonarEye = p => p.group.localToWorld(new V3(p.span * P / 2, 0.036, -0.016));
+const cmOf = t => Math.max(2, Math.min(400, Math.round(t * 400)));
+
+// =====================================================================
+//  ARAÇLAR + PANELLER
+// =====================================================================
+let tool = 'hand', wireStart = null;
+const toolBtns = {};
+const TOOL_LIST = [
+  ['hand', '1 · EL (bas / çevir)', 0x475569], ['ledR', '2 · KIRMIZI LED', 0xb91c1c], ['ledG', '3 · YEŞİL LED', 0x15803d],
+  ['res', '4 · DİRENÇ 220Ω', 0x92400e], ['btn', '5 · BUTON', 0x334155], ['buz', '6 · BUZZER', 0x3f3f46],
+  ['pot', '7 · POTANSİYOMETRE', 0x1d4ed8], ['servo', '8 · SERVO MOTOR', 0x0369a1], ['sonar', '9 · ULTRASONİK SENSÖR', 0x1e3a8a],
+  ['lcd', 'L · LCD EKRAN', 0x1e40af], ['temp', 'T · SICAKLIK SENSÖRÜ', 0x9a3412],
+  ['rgb', 'G · RGB LED', 0x7c3aed], ['motor', 'M · DC MOTOR', 0x57534e], ['npn', 'N · TRANSİSTÖR (NPN)', 0x374151],
+  ['wire', '0 · KABLO', 0x0e7490], ['flip', 'R · ÇEVİR (+/−)', 0x6d28d9], ['del', 'DEL · SİL', 0x9f1239],
+];
+const palette = new THREE.Group(); palette.position.set(-0.98, 1.24, -0.42); palette.lookAt(0, 1.45, 0.3); scene.add(palette);
+{
+  const bg = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.86), new THREE.MeshStandardMaterial({ color: 0x0f1d22, transparent: true, opacity: 0.9 }));
+  bg.position.set(0, 0.075, -0.012); palette.add(bg);
+  const hdr = planeLabel('ARAÇLAR', 0.2, { font: 120, h: 220, bg: null, color: '#5eead4' }); hdr.position.y = 0.41; palette.add(hdr);
+  TOOL_LIST.forEach(([id, txt, col], i) => {
+    const b = uiButton(txt, col, () => setTool(id), 0.31, 0.031);
+    b.position.y = 0.36 - i * 0.0375; palette.add(b); toolBtns[id] = b;
+  });
+  const clr = uiButton('X · HEPSİNİ TEMİZLE', 0x3f3f46, () => clearAll(), 0.31, 0.031); clr.position.y = 0.36 - TOOL_LIST.length * 0.0375 - 0.006; palette.add(clr);
+  const back = uiButton('← PORTFOLYO', 0x7c3aed, () => {
+    const s = renderer.xr.getSession(); const go = () => { location.href = '../'; };
+    if (s) s.end().then(go, go); else go();
+  }, 0.31, 0.05);
+  back.position.set(0, 0.475, 0.005); palette.add(back);
+}
+const progBtn = uiButton('PROGRAM: Boş  ▸', 0x854d0e, () => cycleProgram(), 0.36, 0.06);
+progBtn.position.set(-0.58, TABLE_Y + 0.08, -0.4); progBtn.rotation.x = -0.9; scene.add(progBtn);
+function setProgram(id) { prog = PROGRAMS.find(p => p.id === id) || PROGRAMS[0]; progStart = performance.now(); progBtn.setText(`PROGRAM: ${prog.name}  ▸`); dirty = true; codeKey = ''; serialT = 0; }
+function cycleProgram() { setProgram(PROGRAMS[(PROGRAMS.indexOf(prog) + 1) % PROGRAMS.length].id); setStatus(`Karta yüklendi: ${prog.name}`, 3); }
+
+const status = label("Sağdaki EĞİTMEN panelinden bir derse başla ya da bir araç seç", 0.95, { font: 54, h: 240, w: 1400 });
+status.position.set(0.12, TABLE_Y + 0.3, -0.92); scene.add(status);
+let statusT = 0;
+function setStatus(t, hold = 4) { status.setText(t); statusT = hold; }
+
+const ghosts = {};
+for (const t of Object.keys(TYPES)) { ghosts[t] = buildPart(t, true); ghosts[t].visible = false; BB.add(ghosts[t]); }
+
+const HINT = {
+  hand: "EL: butona basılı tut, potu basılı tutarak çevir, sıcaklık sensörünü tutup ısıt, ENGEL'i sürükle",
+  ledR: 'LED: sol uzun bacak (+) anot. Uzun bacak artıya gelmeli',
+  ledG: 'LED: sol uzun bacak (+) anot. Uzun bacak artıya gelmeli',
+  res: "Direnç: LED'i korur, akımı sınırlar (220Ω)",
+  btn: 'Buton: basılıyken iki bacağını birbirine bağlar',
+  buz: 'Buzzer: + uzun bacak artıya. Akım geçince öter, direnç gerekmez',
+  pot: 'Potansiyometre: 3 bacak, ortadaki ayarlı uç. Direnci 0–10kΩ arası değişir',
+  servo: 'Servo: kahverengi = GND, kırmızı = 5V, turuncu = sinyal (D9). 3 bacak yan yana',
+  sonar: 'Ultrasonik: VCC = 5V, TRIG = D7, ECHO = D8, GND. 4 bacak yan yana',
+  lcd: 'LCD (I2C): GND, VCC = 5V, SDA = A4, SCL = A5. 4 bacak yan yana',
+  temp: 'LM35: +5V, ÇIKIŞ = A1, GND. EL ile basılı tutarsan parmağın onu ısıtır',
+  rgb: 'RGB LED: bacaklar R, − (en uzun, ortak katot), G, B. Her renge ayrı 220Ω direnç!',
+  motor: 'DC motor: çok akım çeker. Pine değil, transistör üzerinden bağla. Kırmızı uç +',
+  npn: 'NPN transistör (2N2222): E, B, C. Baza küçük akım → C-E arası anahtar gibi açılır',
+  wire: 'KABLO: önce başlangıç, sonra bitiş deliğini/pinini seç',
+  flip: "ÇEVİR: bir LED'e ya da buzzer'a dokun, + bacak yer değiştirsin",
+  del: 'SİL: bir parçaya ya da kabloya dokun',
+};
+function setTool(t) {
+  tool = t; wireStart = null; previewWire.visible = false;
+  Object.entries(toolBtns).forEach(([k, b]) => b.setActive(k === t));
+  setStatus(HINT[t], 6);
+}
+function clearAll(silent = false) {
+  [...parts].forEach(removePart); [...wires].forEach(removeWire);
+  shownKeys.clear(); hideCard();
+  if (!silent) { setStatus('Tezgâh temizlendi'); blip(300, 0.15, 'sawtooth', 0.06); }
+}
+
+// =====================================================================
+//  HATA DOKTORU: ne oldu, neden, ne yapmalı
+// =====================================================================
+const CARD_W = 0.8, CARD_H = 0.48;
+const cardTex = canvasTex(1300, 780, () => {});
+const card = new THREE.Group(); card.position.set(0.12, 1.6, -0.84); card.lookAt(0.12, 1.5, 0.3); card.visible = false; scene.add(card);
+card.add(new THREE.Mesh(new THREE.PlaneGeometry(CARD_W, CARD_H), new THREE.MeshBasicMaterial({ map: cardTex, transparent: true })));
+let cardFix = null;
+const cardFixBtn = uiButton('DÜZELT', 0x15803d, () => { const f = cardFix; hideCard(); f?.(); }, 0.36, 0.06);
+cardFixBtn.position.set(-0.17, -CARD_H / 2 - 0.045, 0.01); card.add(cardFixBtn);
+const cardOkBtn = uiButton('ANLADIM', 0x334155, () => hideCard(), 0.22, 0.06);
+cardOkBtn.position.set(0.2, -CARD_H / 2 - 0.045, 0.01); card.add(cardOkBtn);
+const shownKeys = new Set();
+const sec = (h, text, color = '#e2e8f0') => [{ text: h, size: 34, bold: true, color: '#fbbf24', gap: 22 }, { text, size: 31, color, gap: 4 }];
+function showCard(title, color, blocks, fix = null, key = null, at = null, mood = 'alert') {
+  if (key) { if (shownKeys.has(key)) return; shownKeys.add(key); }
+  botMood(mood, 5); bot.targets = at ? [at] : []; botSay(title, title + '. ' + (blocks[1]?.text || ''));
+  const g = cardTex.canvas.getContext('2d');
+  g.clearRect(0, 0, 1300, 780);
+  g.fillStyle = 'rgba(12,18,24,.97)'; rr(g, 0, 0, 1300, 780, 40); g.fill();
+  g.fillStyle = color; rr(g, 0, 0, 1300, 96, [40, 40, 0, 0]); g.fill();
+  g.fillStyle = '#fff'; g.font = 'bold 50px system-ui'; g.fillText(title, 44, 66);
+  layoutBlocks(g, blocks, 44, 100, 1212, 760);
+  cardTex.needsUpdate = true;
+  cardFix = fix?.fn || null;
+  cardFixBtn.visible = !!fix; if (fix) cardFixBtn.setText(fix.label);
+  cardOkBtn.position.x = fix ? 0.2 : 0;
+  card.visible = true; blip(fix ? 330 : 620, 0.12, 'triangle', 0.1);
+}
+function hideCard() { card.visible = false; cardFix = null; if (typeof bot !== 'undefined') { bot.targets = bot.stepTargets || []; if (bot.mood === 'alert') bot.mood = 'normal'; } }
+
+const fmtR = R => R < 1 ? '0' : Math.round(R).toString();
+function burnCard(p, R, ch = null) {
+  const mA = 3 / Math.max(R, 1) * 1000;
+  showCard(ch ? `RGB LED'İN ${ch.toLocaleUpperCase('tr')} RENGİ YANDI!` : 'LED YANDI!', '#b91c1c', [
+    ...sec('Ne oldu?', "LED'in üzerinden çok fazla akım geçti ve içindeki yarı iletken kristal ısınıp bozuldu. Yanmış bir LED bir daha ışık vermez (gerçekte bazen 'pıt' diye ses çıkarıp kararır)."),
+    ...sec('Neden?', `LED'e giden yoldaki toplam direnç ≈ ${fmtR(R)}Ω. Akım = (5V − 2V) / ${fmtR(R)}Ω ≈ ${mA >= 1000 ? '1000+' : Math.round(mA)} mA. Bir LED en fazla ~20 mA dayanır. ` + (R < 1 ? 'Arada akımı sınırlayacak hiçbir direnç yoktu.' : 'Bu direnç akımı sınırlamaya yetmedi.')),
+    ...sec('Ne yapmalısın?', "1) Yanan LED'i kaldır (aşağıdaki düğme ya da SİL aracı).  2) Yeni LED'i 220Ω dirençle SERİ bağla (RGB LED'de HER renk bacağına ayrı direnç): R = (5V − 2V) / 0,015A ≈ 200Ω → en yakın standart değer 220Ω.  3) Potansiyometre kullanıyorsan yanına mutlaka sabit 220Ω koy; düğme sıfıra gelince LED'i o korur."),
+  ], { label: "YANAN LED'İ KALDIR", fn: () => removePart(p) }, null, () => partPos(p));
+}
+function motorPinCard(p) {
+  showCard('MOTOR DOĞRUDAN PİNE BAĞLI!', '#b91c1c', [
+    ...sec('Ne oldu?', 'DC motor, kartın bir dijital pininden doğrudan besleniyor.'),
+    ...sec('Neden tehlikeli?', "Bir kart pini en fazla 20–40 mA verebilir. Küçük bir DC motor bile çalışırken 100–250 mA, ilk kalkışta daha da fazla çeker. Pin aşırı yüklenir, mikrodenetleyici ısınır ve kalıcı olarak bozulabilir. Ayrıca motor dururken bobini ters bir gerilim darbesi üretir."),
+    ...sec('Ne yapmalısın?', "Motoru 5V'tan besle ve bir NPN transistörle (2N2222) aç/kapa: motor − ucu → C, E → GND, pin → 220Ω → B. Gerçek devrelerde motora ters paralel bir diyot (1N4007) da eklenir. Adım adım görmek için Ders 12'ye bak."),
+  ], null, 'mpin:' + p.a, () => partPos(p));
+}
+function motorResCard(p, R) {
+  showCard('MOTOR DÖNMÜYOR: DİRENÇ VAR', '#b45309', [
+    ...sec('Ne oldu?', `Motorun yolunda ≈ ${fmtR(R)}Ω direnç var. Motor vızıldıyor ama dönmüyor.`),
+    ...sec('Neden?', `Akım = 5V / (${fmtR(R)}Ω + 15Ω) ≈ ${Math.round(5000 / (R + 15))} mA. Motorun dönmeye başlaması için yüzlerce mA gerekir. LED'i koruyan direnç, motoru aç bırakır.`),
+    ...sec('Ne yapmalısın?', "Motora seri direnç koyma. Hızı direnç yerine PWM ile ayarla: transistörün bazına analogWrite() ile sinyal ver ('Motor Hız' programı)."),
+  ], null, 'mres:' + p.a, () => partPos(p));
+}
+function baseCard(t) {
+  showCard('TRANSİSTÖRÜN BAZ DİRENCİ YOK', '#b45309', [
+    ...sec('Ne oldu?', 'Transistörün baz (B, orta) bacağı dirençsiz olarak bir güç kaynağına ya da pine bağlı.'),
+    ...sec('Neden?', 'Baz-emiter arası bir diyot gibidir: dirençsiz bağlanırsa çok büyük akım çeker. Gerçekte hem transistör hem de onu süren pin yanabilir.'),
+    ...sec('Ne yapmalısın?', 'Pin ile baz arasına 220Ω–1kΩ bir direnç koy. Bu küçük baz akımı, kollektörden geçen büyük motor akımını kontrol etmeye yeter (transistör bir akım yükselticidir).'),
+  ], null, 'base:' + t.a, () => partPos(t));
+}
+function shortCard() {
+  showCard('KISA DEVRE!', '#b91c1c', [
+    ...sec('Ne oldu?', "5V doğrudan GND'ye bağlandı. Akım hiçbir parçadan geçmeden en kısa yoldan geri dönüyor."),
+    ...sec('Neden tehlikeli?', 'Arada direnç olmadığı için akım çok büyür (I = V / R, R ≈ 0). Gerçekte kablolar ve kart ısınır, bilgisayarın USB koruması devreye girer, voltaj regülatörü yanabilir.'),
+    ...sec('Ne yapmalısın?', "Gerçek hayatta önce gücü kes (USB kablosunu çek). Sonra 5V ile GND'yi birleştiren kabloyu bul ve sil. Dikkat: aynı sütuna ya da aynı raya hem 5V hem GND takmak da kısa devredir. Butona basınca oluyorsa butonun yolunda LED ya da direnç eksik."),
+  ], { label: 'SON KABLOYU GERİ AL', fn: () => { if (wires.length) removeWire(wires.at(-1)); } }, null, () => pinWorld('P5V'));
+}
+function reversedCard(p) {
+  const isBuz = p.type === 'buz';
+  showCard(isBuz ? 'BUZZER TERS TAKILMIŞ' : 'LED TERS TAKILMIŞ', '#b45309', [
+    ...sec('Ne oldu?', `Devre tamam görünüyor ama ${isBuz ? 'buzzer ötmüyor' : 'LED yanmıyor'}, çünkü yönü ters.`),
+    ...sec('Neden?', isBuz ? "Aktif buzzer'ın içinde yönlü bir elektronik devre vardır; yalnızca + bacak artıya bağlıyken çalışır."
+      : 'LED bir diyottur: akım sadece + (anot, uzun bacak) → − (katot, kısa bacak) yönünde geçebilir. Ters yönde tek yönlü bir vana gibi kapanır.'),
+    ...sec('Ne yapmalısın?', 'ÇEVİR aracını seçip parçaya dokun ya da aşağıdaki düğmeye bas. Kırmızı + işaretli uzun bacak 5V/D13 tarafına, kısa bacak GND tarafına gelmeli.'),
+  ], { label: isBuz ? "BUZZER'I ÇEVİR" : "LED'İ ÇEVİR", fn: () => flipPart(p) }, 'rev:' + p.a + p.type, () => partPos(p));
+}
+function moduleCard(p) {
+  if (p.type === 'servo') {
+    const w = servoWiring(p), miss = [];
+    if (!w.gnd) miss.push(`kahverengi bacak (${lbl(p.legs[0])}) → GND`);
+    if (!w.vcc) miss.push(`kırmızı bacak (${lbl(p.legs[1])}) → 5V`);
+    if (!w.sig) miss.push(`turuncu bacak (${lbl(p.legs[2])}) → D9`);
+    showCard('SERVO HAREKET ETMİYOR', '#b45309', [
+      ...sec('Ne oldu?', `Program servoyu sürmeye çalışıyor ama servo kıpırdamıyor. Eksik bağlantı: ${miss.join(', ')}.`),
+      ...sec('Neden?', "Servonun çalışması için ÜÇ şey gerekir: GND (dönüş yolu), 5V (motorun gücü) ve D9'dan gelen sinyal (hangi açıya döneceği). Biri eksikse servo ya güçsüz kalır ya da ne yapacağını bilemez."),
+      ...sec('Ne yapmalısın?', 'Eksik bacakların sütunundaki boş bir delikten (aynı sütun bağlıdır) kablo çekerek listedeki pinlere bağla.'),
+    ], null, 'servo:' + miss.join(), () => partPos(p));
+  } else {
+    const w = sonarWiring(p), miss = [];
+    if (!w.vcc) miss.push(`VCC (${lbl(p.legs[0])}) → 5V`);
+    if (!w.trig) miss.push(`TRIG (${lbl(p.legs[1])}) → D7`);
+    if (!w.echo) miss.push(`ECHO (${lbl(p.legs[2])}) → D8`);
+    if (!w.gnd) miss.push(`GND (${lbl(p.legs[3])}) → GND`);
+    showCard('SENSÖR YANIT VERMİYOR', '#b45309', [
+      ...sec('Ne oldu?', `Program mesafe ölçmeye çalışıyor ama sensörden yankı gelmiyor (seri monitörde 0 cm). Eksik: ${miss.join(', ')}.`),
+      ...sec('Neden?', 'Sensör beslenmeden (VCC + GND) ses gönderemez. TRIG olmadan ne zaman ölçeceğini bilemez, ECHO olmadan kart yankının süresini okuyamaz.'),
+      ...sec('Ne yapmalısın?', 'Bacak sırası soldan: VCC, TRIG, ECHO, GND. Her bacağın sütunundan ilgili pine kablo çek.'),
+    ], null, 'sonar:' + miss.join(), () => partPos(p));
+  }
+}
+function revPowerCard(p) {
+  if (p.type === 'temp') return showCard('LM35 TERS TAKILMIŞ: ISINIYOR!', '#b91c1c', [
+    ...sec('Ne oldu?', "Sıcaklık sensörünün +5V bacağına GND, GND bacağına 5V bağlanmış. Sensörün sıcaklığı hızla yükseliyor!"),
+    ...sec('Neden tehlikeli?', 'Ters beslenen LM35 içinden büyük bir akım geçer ve birkaç saniyede parmağını yakacak kadar ısınır, sonra bozulur. Gerçekte bunu fark edersen hemen gücü kes ve sensöre dokunma.'),
+    ...sec('Ne yapmalısın?', "Düz yüzü sana bakarken bacaklar soldan: +5V, ÇIKIŞ, GND. Uçtaki iki kabloyu yer değiştir."),
+  ], null, 'revpow:' + p.a, () => partPos(p));
+  if (p.type === 'lcd') return showCard('LCD TERS BESLENDİ!', '#b91c1c', [
+    ...sec('Ne oldu?', "LCD'nin GND bacağına 5V, VCC bacağına GND bağlanmış. Ekran tamamen karanlık."),
+    ...sec('Neden tehlikeli?', 'I2C kartındaki çip ters beslemeye dayanmaz; gerçekte ısınıp bozulabilir.'),
+    ...sec('Ne yapmalısın?', 'Bacak sırası soldan: GND, VCC, SDA, SCL. İlk iki kabloyu yer değiştir.'),
+  ], null, 'revpow:' + p.a, () => partPos(p));
+  showCard(p.type === 'servo' ? 'SERVO TERS BESLENDİ!' : 'SENSÖR TERS BESLENDİ!', '#b91c1c', [
+    ...sec('Ne oldu?', 'Modülün GND bacağına 5V, besleme bacağına GND bağlanmış.'),
+    ...sec('Neden tehlikeli?', 'Çoğu modülde ters besleme koruması yoktur. Gerçekte modül ısınır ve kalıcı olarak bozulabilir. Kablo renklerine ve bacak sırasına dikkat etmek bu yüzden çok önemli.'),
+    ...sec('Ne yapmalısın?', p.type === 'servo' ? 'Kahverengi = GND, kırmızı = 5V olacak şekilde iki kabloyu yer değiştir.' : "VCC bacağı 5V'a, GND bacağı GND'ye gelecek şekilde iki kabloyu yer değiştir."),
+  ], null, 'revpow:' + p.a, () => partPos(p));
+}
+function lcdCard(p) {
+  const w = lcdWiring(p), miss = [!w.sda && `SDA (${lbl(p.legs[2])}) → A4`, !w.scl && `SCL (${lbl(p.legs[3])}) → A5`].filter(Boolean);
+  showCard("LCD'DE SADECE KARELER VAR", '#b45309', [
+    ...sec('Ne oldu?', w.swapped ? 'Ekran güç alıyor ama SDA ile SCL kabloları yer değiştirmiş.' : `Ekran güç alıyor ama kart onunla konuşamıyor. Eksik: ${miss.join(', ')}.`),
+    ...sec('Neden?', "LCD güç alıp hiç komut almadığında üst satırı dolu kareler olarak gösterir. Komutlar I2C hattından gelir: SDA veri, SCL saat sinyalidir. İkisi de doğru pine bağlı olmazsa kart ekranı bulamaz."),
+    ...sec('Ne yapmalısın?', "SDA bacağını A4'e, SCL bacağını A5'e bağla. Gerçek hayatta hâlâ kare görürsen ekranın I2C adresini (0x27 ya da 0x3F) ve arkadaki mavi kontrast potunu kontrol et."),
+  ], null, 'lcd:' + w.swapped + miss.join(), () => partPos(p));
+}
+function tempCard(p) {
+  const w = tempWiring(p), miss = [!w.vcc && `+5V (${lbl(p.legs[0])}) → 5V`, !w.out && `ÇIKIŞ (${lbl(p.legs[1])}) → A1`, !w.gnd && `GND (${lbl(p.legs[2])}) → GND`].filter(Boolean);
+  showCard('SICAKLIK OKUNAMIYOR', '#b45309', [
+    ...sec('Ne oldu?', `Termometre programı A1'i okuyor ama sensörden anlamlı bir değer gelmiyor. Eksik: ${miss.join(', ')}.`),
+    ...sec('Neden?', "Bir analog pin hiçbir yere bağlı değilse (boşta) etraftaki elektriksel gürültüyü okur ve değer rastgele zıplar. Sensör beslenmezse de çıkışında gerilim oluşmaz."),
+    ...sec('Ne yapmalısın?', 'Düz yüzü sana bakarken bacaklar soldan: +5V, ÇIKIŞ, GND. Her bacağın sütunundan ilgili pine kablo çek.'),
+  ], null, 'temp:' + miss.join(), () => partPos(p));
+}
+// "Kontrol et": tüm devreyi tara ve bulguları açıkla
+function diagnose() {
+  const items = [];
+  if (!parts.length && !wires.length) return [{ ok: null, text: "Tezgâh boş. Sıfırdan başlıyorsan EĞİTMEN panelinden 'Ders 1'i seç ya da ARAÇLAR'dan parça yerleştir." }];
+  const ALLP = { PD13: 1, PD9: 1, PD10: 1, PD11: 1 };
+  const s5 = solve({ d13v: false }), s13 = solve({ pins: ALLP }), sAll = solve({ pins: ALLP, pressAll: true });
+  if (s5.short || s13.short || sAll.short) items.push({ ok: false, text: 'KISA DEVRE: 5V ile GND arasında dirençsiz bir yol var' + (!s5.short && !s13.short ? ' (butona basınca oluşuyor)' : '') + '. O kabloyu bul ve sil.' });
+  const drives = !!(prog.d13 || prog.pins);
+  for (const p of parts.filter(q => TYPES[q.type].pol)) {
+    const nm = `${partName(p)} (${lbl(p.a)})`;
+    if (p.burnt) { items.push({ ok: false, text: `${nm} yanmış. SİL ile kaldır; yenisini 220Ω dirençle tak.` }); continue; }
+    const a = s5.leds.get(p), b = s13.leds.get(p), c = sAll.leds.get(p);
+    if (a?.on) items.push({ ok: p.type === 'buz' || a.withR, text: `${nm} 5V ile çalışıyor` + (p.type !== 'buz' && !a.withR ? ' ama DİRENCİ YOK, yanacak!' : '.') });
+    else if (b?.on) items.push({ ok: drives, text: `${nm} bir çıkış pinine (D9/D10/D11/D13) bağlı. ` + (drives ? `'${prog.name}' programı pinleri sürüyor.` : "Çalışması için PROGRAM'dan bir kod seç (ör. 'D13 Açık', 'Yanıp Sön').") });
+    else if (c?.on) items.push({ ok: true, text: `${nm} bir butona bağlı: EL aracıyla butona basılı tut.` });
+    else if (b?.reversed || c?.reversed) items.push({ ok: false, text: `${nm} TERS takılmış: ÇEVİR aracıyla dokun (uzun bacak artıya).` });
+    else if (!c?.hasSrc) items.push({ ok: false, text: `${nm}: + bacağına (${lbl(anode(p))}) güç gelmiyor. Bu sütunu direnç ya da kabloyla 5V/D13'e bağla.` });
+    else items.push({ ok: false, text: `${nm}: − bacağı (${lbl(cathode(p))}) GND'ye ulaşmıyor. Bu sütundan GND'ye kablo çek.` });
+  }
+  for (const p of partsT('servo')) {
+    const w = servoWiring(p), miss = [];
+    if (w.rev) { items.push({ ok: false, text: 'Servo TERS beslenmiş (GND ↔ 5V). Kabloları yer değiştir!' }); continue; }
+    if (!w.gnd) miss.push('kahverengi → GND'); if (!w.vcc) miss.push('kırmızı → 5V'); if (!w.sig) miss.push('turuncu → D9');
+    if (miss.length) items.push({ ok: false, text: `Servo eksik bağlantı: ${miss.join(', ')}.` });
+    else items.push({ ok: !!prog.servo, text: prog.servo ? `Servo hazır ve '${prog.name}' onu sürüyor.` : "Servo doğru bağlı. PROGRAM'dan 'Servo Tarama' ya da 'Pot → Servo' seç." });
+  }
+  for (const p of partsT('sonar')) {
+    const w = sonarWiring(p), miss = [];
+    if (w.rev) { items.push({ ok: false, text: 'Sensör TERS beslenmiş (VCC ↔ GND). Gerçekte yanabilir, kabloları düzelt!' }); continue; }
+    if (!w.vcc) miss.push('VCC → 5V'); if (!w.trig) miss.push('TRIG → D7'); if (!w.echo) miss.push('ECHO → D8'); if (!w.gnd) miss.push('GND → GND');
+    if (miss.length) items.push({ ok: false, text: `Ultrasonik sensör eksik bağlantı: ${miss.join(', ')}.` });
+    else items.push({ ok: !!prog.sonar, text: prog.sonar ? "Sensör ölçüyor: seri monitörü izle, ENGEL'i sürükle." : "Sensör doğru bağlı. PROGRAM'dan 'Mesafe Ölçer' ya da 'Park Sensörü' seç." });
+  }
+  for (const p of partsT('rgb')) {
+    [0, 2, 3].forEach((li, i) => {
+      const nm = `RGB ${RGBN[i]} (${lbl(p.legs[li])})`, c = sAll.leds.get(p.ch[i]);
+      if (p.chBurnt[i]) items.push({ ok: false, text: `${nm} yanmış: RGB LED'i değiştir ve her renge 220Ω direnç koy.` });
+      else if (c?.on && !c.withR) items.push({ ok: false, text: `${nm}: DİRENÇ YOK, yanacak! Bu bacakla pin arasına 220Ω koy.` });
+      else if (c?.on) items.push({ ok: true, text: `${nm} bağlı.` + (c.pin && !drives ? ' Çalışması için bir program seç (ör. RGB Gökkuşağı).' : '') });
+      else if (c?.reversed || !c?.hasGnd) items.push({ ok: false, text: `RGB: ortak − bacak (en uzun, ${lbl(p.legs[1])}) GND'ye bağlı olmalı.` });
+      else items.push({ ok: false, text: `${nm}: bu renge güç gelmiyor. Bacağı 220Ω üzerinden bir pine (D9/D10/D11) bağla.` });
+    });
+  }
+  for (const p of partsT('motor')) {
+    const f = sAll.leds.get(p.mf), b = sAll.leds.get(p.mb), c = f?.on ? f : b?.on ? b : null;
+    if (c && c.pin && !c.viaT) items.push({ ok: false, text: 'DC motor doğrudan bir pine bağlı: pin bu akımı veremez! Transistör kullan.' });
+    else if (c && c.R >= 50 && !c.viaT) items.push({ ok: false, text: `Motorun yolunda ≈${fmtR(c.R)}Ω direnç var: motor dönmez. Direnci kaldır, hızı PWM ile ayarla.` });
+    else if (c) items.push({ ok: true, text: 'DC motor doğru bağlı' + (c.viaT ? ', transistörle sürülüyor.' : ' (5V ile tam hız).') + (c === b ? ' Uçları ters: motor ters yöne döner.' : '') });
+    else items.push({ ok: false, text: `DC motor devresi tamamlanmamış: + ucu (${lbl(p.a)}) 5V'a, − ucu (${lbl(p.b)}) GND'ye ya da transistörün C bacağına gitmeli.` });
+  }
+  const tinf = sAll.tinfo;
+  for (const t of partsT('npn')) {
+    const ti = tinf.get(t);
+    if (ti?.noBaseR) items.push({ ok: false, text: `Transistörün bazında (${lbl(t.legs[1])}) direnç yok! Pin ile baz arasına 220Ω koy.` });
+    else if (!same(t.legs[0], 'PGND')) items.push({ ok: false, text: `Transistörün emiteri (E, ${lbl(t.legs[0])}) GND'ye bağlı olmalı.` });
+    else if (!ti?.gate) items.push({ ok: false, text: `Transistörün bazına (${lbl(t.legs[1])}) sinyal gelmiyor: 220Ω üzerinden D9'a bağla.` });
+    else items.push({ ok: true, text: 'Transistör doğru bağlı: baz sinyali gelince C-E arası açılıyor.' });
+  }
+  for (const p of partsT('lcd')) {
+    const w = lcdWiring(p), miss = [];
+    if (w.rev) { items.push({ ok: false, text: 'LCD TERS beslenmiş (GND ↔ VCC). Kabloları yer değiştir!' }); continue; }
+    if (!w.gnd) miss.push('GND → GND'); if (!w.vcc) miss.push('VCC → 5V');
+    if (w.swapped) items.push({ ok: false, text: 'LCD: SDA ile SCL yer değiştirmiş. SDA → A4, SCL → A5 olmalı.' });
+    else { if (!w.sda) miss.push('SDA → A4'); if (!w.scl) miss.push('SCL → A5'); }
+    if (miss.length) items.push({ ok: false, text: `LCD eksik bağlantı: ${miss.join(', ')}.` });
+    else if (!w.swapped) items.push({ ok: !!prog.lcd, text: prog.lcd ? `LCD çalışıyor: '${prog.name}' ekrana yazıyor.` : "LCD doğru bağlı ama bu program ekranı kullanmıyor: 'LCD Merhaba', 'Termometre' ya da 'Mesafe Ölçer' seç." });
+  }
+  for (const p of partsT('temp')) {
+    const w = tempWiring(p), miss = [];
+    if (w.rev) { items.push({ ok: false, text: 'Sıcaklık sensörü TERS takılmış ve ısınıyor! +5V ile GND kablolarını yer değiştir.' }); continue; }
+    if (!w.vcc) miss.push('+5V → 5V'); if (!w.out) miss.push('ÇIKIŞ → A1'); if (!w.gnd) miss.push('GND → GND');
+    if (miss.length) items.push({ ok: false, text: `Sıcaklık sensörü eksik bağlantı: ${miss.join(', ')}.` });
+    else items.push({ ok: prog.id === 'temp', text: prog.id === 'temp' ? `Sensör ölçüyor: ${p.temp.toFixed(1)} °C.` : "Sıcaklık sensörü doğru bağlı. PROGRAM'dan 'Termometre' seç." });
+  }
+  if (prog.id === 'potservo' && readA0() == null) items.push({ ok: false, text: "A0 boşta: potun uçlarını 5V ve GND'ye, orta bacağı A0'a bağla." });
+  if (!items.length) items.push({ ok: null, text: 'Tezgâhta henüz çalışan bir devre yok. LED, buzzer, servo ya da sensör ekleyip bağla.' });
+  return items;
+}
+function showDiagnosis() {
+  const items = diagnose();
+  const bad = items.filter(i => i.ok === false).length;
+  const blocks = [{ text: bad ? `${bad} sorun bulundu:` : 'Sorun bulunmadı.', size: 36, bold: true, color: bad ? '#fca5a5' : '#86efac', gap: 26 }];
+  items.slice(0, 7).forEach(i => blocks.push({ text: (i.ok === true ? '✓ ' : i.ok === false ? '✗ ' : '• ') + i.text, size: 30, color: i.ok === true ? '#bbf7d0' : i.ok === false ? '#fecaca' : '#e2e8f0', gap: 14 }));
+  showCard('DEVRE KONTROLÜ', bad ? '#b45309' : '#15803d', blocks, null, null, null, bad ? 'alert' : 'happy');
+  botSay(bad ? `${bad} sorun buldum` : 'Sorun yok!', bad ? `Devrende ${bad} sorun buldum. Kartta tek tek anlattım.` : 'Devreni kontrol ettim, sorun görünmüyor.');
+}
+
+// =====================================================================
+//  ROBOT EĞİTMEN: VOLT (gösterir, anlatır, sevinir, uyarır)
+// =====================================================================
+const nowS = () => performance.now() / 1000;
+const bot = { talkUntil: 0, mood: 'normal', moodT: 0, bubbleT: 0, targets: [], stepTargets: [], tIdx: 0, tSwitch: 0, demo: null };
+const botG = new THREE.Group(); botG.position.set(1.13, 0, -1.0); botG.rotation.y = -0.87; scene.add(botG);
+{
+  const white = mat(0xf1f5f9, { roughness: 0.35 }), teal = mat(0x14b8a6, { roughness: 0.4 }), dark = mat(0x1e293b, { roughness: 0.5 });
+  [-0.08, 0.08].forEach(x => { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.68, 16), dark); l.position.set(x, 0.36, 0); botG.add(l); box(0.09, 0.04, 0.15, teal, x, 0.02, 0.02, botG); });
+  bot.body = new THREE.Group(); botG.add(bot.body);
+  box(0.24, 0.08, 0.16, dark, 0, 0.72, 0, bot.body);
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.2, 8, 20), white); torso.scale.set(1.15, 1, 0.75); torso.position.y = 1.0; bot.body.add(torso);
+  bot.chestTex = canvasTex(256, 128, () => {});
+  const chest = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.075), new THREE.MeshBasicMaterial({ map: bot.chestTex })); chest.position.set(0, 1.02, 0.116); bot.body.add(chest);
+  const nm = planeLabel('VOLT · EĞİTMEN', 0.13, { font: 110, h: 180, bg: 'rgba(15,40,45,.92)', color: '#5eead4' }); nm.position.set(0, 0.86, 0.118); bot.body.add(nm);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.08, 12), dark); neck.position.y = 1.27; bot.body.add(neck);
+  bot.head = new THREE.Group(); bot.head.position.set(0, 1.4, 0); bot.head.rotation.order = 'YXZ'; bot.body.add(bot.head);
+  box(0.3, 0.21, 0.22, white, 0, 0, 0, bot.head);
+  box(0.27, 0.17, 0.01, dark, 0, 0, 0.106, bot.head);
+  bot.faceTex = canvasTex(256, 160, () => {});
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(0.25, 0.156), new THREE.MeshBasicMaterial({ map: bot.faceTex })); face.position.z = 0.1115; bot.head.add(face);
+  [-1, 1].forEach(sx => { const e = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 20), teal); e.rotation.z = Math.PI / 2; e.position.x = sx * 0.16; bot.head.add(e); });
+  const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.09, 8), dark); ant.position.y = 0.15; bot.head.add(ant);
+  bot.antM = new THREE.MeshStandardMaterial({ color: 0x5eead4, emissive: 0x5eead4, emissiveIntensity: 1.5 });
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.02, 14, 10), bot.antM); ball.position.y = 0.2; bot.head.add(ball);
+  bot.arms = [1, -1].map(sx => { // +1 sol kol, -1 sağ kol (çubuğu tutan)
+    const sh = new THREE.Group(); sh.position.set(sx * 0.205, 1.17, 0); bot.body.add(sh);
+    sh.add(new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 12), teal));
+    const up = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.028, 0.22, 12), white); up.position.y = -0.13; sh.add(up);
+    const el = new THREE.Group(); el.position.y = -0.25; sh.add(el);
+    el.add(new THREE.Mesh(new THREE.SphereGeometry(0.033, 12, 10), dark));
+    const fo = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.024, 0.2, 12), white); fo.position.y = -0.11; el.add(fo);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.035, 14, 10), teal); hand.position.y = -0.23; el.add(hand);
+    return { sh, el };
+  });
+  const R = bot.arms[1];
+  const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.3, 8), mat(0x78350f)); stick.position.y = -0.38; R.el.add(stick);
+  bot.tip = new THREE.Mesh(new THREE.SphereGeometry(0.01, 10, 8), new THREE.MeshBasicMaterial({ color: 0xef4444 })); bot.tip.position.y = -0.53; R.el.add(bot.tip);
+  const hit = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.1, 0.3), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = 1.0; bot.body.add(hit);
+  addTarget(hit, 'ui', { onClick: () => repeatInstruction() });
+  bot.bubble = label('', 0.5, { font: 64, h: 220, w: 1024, bg: 'rgba(255,255,255,.96)', color: '#0f172a' });
+  bot.bubble.position.set(0, 1.8, 0); bot.bubble.visible = false; botG.add(bot.bubble);
+}
+bot.tipWorld = () => bot.tip.getWorldPosition(new V3());
+const laser = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new V3(), new V3(0, 1, 0)]), new THREE.LineBasicMaterial({ color: 0xff3b3b, transparent: true, opacity: 0.75 }));
+laser.frustumCulled = false; laser.visible = false; scene.add(laser);
+const laserDot = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xff3b3b, transparent: true, blending: THREE.AdditiveBlending, depthTest: false }));
+laserDot.scale.setScalar(0.045); laserDot.renderOrder = 12; laserDot.visible = false; scene.add(laserDot);
+
+function drawFace(expr, mouth, blink) {
+  const key = expr + mouth + blink; if (bot.faceKey === key) return; bot.faceKey = key;
+  const g = bot.faceTex.canvas.getContext('2d');
+  g.fillStyle = '#0b1220'; g.fillRect(0, 0, 256, 160);
+  const col = expr === 'alert' ? '#fb923c' : expr === 'happy' ? '#86efac' : '#5eead4';
+  g.fillStyle = col; g.strokeStyle = col; g.lineWidth = 10; g.lineCap = 'round';
+  [82, 174].forEach(x => {
+    if (expr === 'happy') { g.beginPath(); g.arc(x, 76, 20, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); }
+    else if (blink) g.fillRect(x - 20, 62, 40, 7);
+    else if (expr === 'alert') { rr(g, x - 15, 36, 30, 50, 12); g.fill(); }
+    else { rr(g, x - 18, 44, 36, 40, 14); g.fill(); }
+  });
+  if (mouth) { rr(g, 106, 106, 44, 28, 12); g.fill(); }
+  else if (expr === 'alert') { g.beginPath(); g.moveTo(108, 122); g.lineTo(148, 122); g.stroke(); }
+  else { g.beginPath(); g.arc(128, 100, 26, Math.PI * 0.2, Math.PI * 0.8); g.stroke(); }
+  bot.faceTex.needsUpdate = true;
+}
+function drawChest(k) {
+  if (bot.chestKey === k) return; bot.chestKey = k;
+  const g = bot.chestTex.canvas.getContext('2d'); g.fillStyle = '#0b1220'; g.fillRect(0, 0, 256, 128);
+  g.fillStyle = '#5eead4'; g.font = 'bold 34px system-ui'; g.textAlign = 'center'; g.fillText('VOLT', 128, 40); g.textAlign = 'left';
+  for (let i = 0; i < 9; i++) { const h = 8 + (k ? (Math.sin(i * 1.7 + k * 1.3) * 0.5 + 0.5) * 40 : 0); g.fillStyle = i % 2 ? '#2dd4bf' : '#99f6e4'; rr(g, 30 + i * 22, 112 - h, 14, h, 4); g.fill(); }
+  bot.chestTex.needsUpdate = true;
+}
+// Konuşma: Türkçe ses varsa sesli okur, yoksa sadece balon
+const hasTTS = 'speechSynthesis' in window;
+let ttsOn = true; try { ttsOn = localStorage.getItem('atolye-ses') !== '0'; } catch (e) {}
+let trVoice = null, voicesLoaded = false;
+function pickVoice() {
+  if (!hasTTS) return; const vs = speechSynthesis.getVoices();
+  if (vs.length) voicesLoaded = true;
+  const tr = vs.filter(v => /^tr([-_]|$)/i.test(v.lang));
+  const score = v => (/natural|neural|online/i.test(v.name) ? 40 : 0) + (/premium|enhanced|geliştirilmiş/i.test(v.name) ? 30 : 0) + (/google/i.test(v.name) ? 20 : 0) + (/yelda|emel|filiz|seda/i.test(v.name) ? 10 : 0) + (v.localService ? 2 : 0);
+  trVoice = tr.sort((a, b) => score(b) - score(a))[0] || null; updateSesBtn();
+}
+let sesBtnRef = null;
+function updateSesBtn() { if (!sesBtnRef) return; sesBtnRef.setText(!hasTTS || (voicesLoaded && !trVoice) ? 'SES: TÜRKÇE YOK' : ttsOn ? 'SES: AÇIK' : 'SES: KAPALI'); }
+function toggleTTS() { ttsOn = !ttsOn; try { localStorage.setItem('atolye-ses', ttsOn ? '1' : '0'); } catch (e) {} if (!ttsOn && hasTTS) speechSynthesis.cancel(); updateSesBtn(); if (ttsOn) repeatInstruction(); }
+if (hasTTS) { pickVoice(); speechSynthesis.addEventListener?.('voiceschanged', pickVoice); }
+const SAY = [[/\n/g, '. '], [/[→↔]/g, ', '], [/×/g, ' çarpı '], [/kΩ/g, ' kiloohm'], [/Ω/g, ' ohm'], [/°C/g, ' derece'], [/~/g, ''], [/≈/g, ' yaklaşık '], [/[−–]/g, ' eksi '], [/\+/g, ' artı '],
+  [/\b(\d+)\s?V\b/g, '$1 volt'], [/\bmA\b/g, 'miliamper'], [/\bmV\b/g, 'milivolt'], [/µs/g, 'mikrosaniye'], [/\bkHz\b/g, 'kilohertz'],
+  [/\bGND\b/g, 'ge en de'], [/\bVCC\b/g, 've se se'], [/\bSDA\b/g, 'es de a'], [/\bSCL\b/g, 'es se le'], [/\bLCD\b/g, 'le se de'], [/\bLED('?)/g, 'led$1'], [/\bPWM\b/g, 'pe ve me'], [/\bI2C\b/g, 'i kare se'],
+  [/\bRGB\b/g, 'ar ge be'], [/\bDC\b/g, 'de se'], [/\bNPN\b/g, 'en pe en'], [/\bTRIG\b/g, 'trig'], [/\bECHO\b/g, 'eko'], [/\bUSB\b/g, 'u es be'], [/\bLM35\b/g, 'le me otuz beş'], [/\bHC-SR04\b/g, 'ha se es er sıfır dört'],
+  [/\b([a-j])(\d{1,2})\b/g, '$1 $2'], [/\bD(\d+)\b/g, 'de $1'], [/\bA(\d)\b/g, 'a $1'], [/\b([A-ZÇĞİÖŞÜ]{3,})\b/g, m => m.toLocaleLowerCase('tr')], [/['’]/g, ''], [/\s+/g, ' '], [/\s+([,.!?])/g, '$1'], [/([,.])\1+/g, '$1']];
+const forSpeech = t => SAY.reduce((s, [a, b]) => s.replace(a, b), String(t)).trim();
+function speakQueue(text) {
+  const parts = forSpeech(text).split(/(?<=[.!?:;])\s+/).filter(x => x.trim().length > 1);
+  parts.forEach((part, i) => {
+    const u = new SpeechSynthesisUtterance(part); u.lang = trVoice.lang || 'tr-TR'; u.voice = trVoice; u.rate = 0.95; u.pitch = 1.0; u.volume = 1;
+    if (i === 0) u.onstart = () => { bot.talkUntil = nowS() + 60; };
+    if (i === parts.length - 1) u.onend = u.onerror = () => { bot.talkUntil = 0; };
+    speechSynthesis.speak(u);
+  });
+}
+function botSay(text, speak = text) {
+  bot.bubble.setText(text); bot.bubble.visible = true; bot.bubbleT = Math.max(3, text.length * 0.08);
+  bot.talkUntil = nowS() + Math.min(10, 0.6 + speak.length * 0.055);
+  if (hasTTS && ttsOn && trVoice) {
+    try {
+      speechSynthesis.cancel();
+      setTimeout(() => speakQueue(speak), 60);
+    } catch (e) {}
+  }
+}
+function botMood(m, dur = 2) { bot.mood = m; bot.moodT = dur; }
+const qDown = new V3(0, -1, 0);
+const qDir = v => new THREE.Quaternion().setFromUnitVectors(qDown, v.normalize());
+const qE = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z));
+function updateBot(dt, t) {
+  const talking = nowS() < bot.talkUntil;
+  if (bot.moodT > 0) { bot.moodT -= dt; if (bot.moodT <= 0) bot.mood = 'normal'; }
+  if (bot.bubbleT > 0) bot.bubbleT -= dt; else if (!talking) bot.bubble.visible = false;
+  drawFace(bot.mood, talking && Math.floor(t * 9) % 2 === 0, (t % 3.7) < 0.12);
+  drawChest(talking ? 1 + Math.floor(t * 10) % 6 : 0);
+  const ac = bot.mood === 'alert' ? 0xfb923c : bot.mood === 'happy' ? 0x86efac : 0x5eead4;
+  bot.antM.color.setHex(ac); bot.antM.emissive.setHex(ac); bot.antM.emissiveIntensity = talking ? 1.2 + Math.sin(t * 20) * 0.8 : 1.2;
+  // hedef seçimi (birden fazla varsa sırayla gösterir)
+  const list = bot.targets.map(x => typeof x === 'function' ? x() : x).filter(Boolean);
+  let target = null;
+  if (list.length) { bot.tSwitch -= dt; if (bot.tSwitch <= 0) { bot.tIdx++; bot.tSwitch = 1.6; } target = list[bot.tIdx % list.length]; }
+  const [L, Rr] = bot.arms, k = Math.min(1, dt * 7);
+  const pose = (arm, q, elbow) => { arm.sh.quaternion.slerp(q, k); arm.el.rotation.x += (elbow - arm.el.rotation.x) * k; };
+  const cheer = bot.mood === 'happy';
+  bot.body.position.y = cheer ? Math.abs(Math.sin(t * 9)) * 0.03 : Math.sin(t * 2) * 0.004;
+  if (cheer) { pose(L, qDir(new V3(0.35, 1, 0.15)), -0.3); pose(Rr, qDir(new V3(-0.35, 1, 0.15)), -0.3); }
+  else {
+    if (target) pose(Rr, qDir(bot.body.worldToLocal(target.clone()).sub(Rr.sh.position)), 0);
+    else pose(Rr, qE(0.1, 0, -0.12), -0.35);
+    if (talking && !target) pose(L, qE(-0.6 + Math.sin(t * 3) * 0.2, 0, 0.35), -1.0 + Math.sin(t * 4) * 0.25);
+    else if (coach.mode === 'menu' && Math.sin(t * 0.9) > 0.5) pose(L, qDir(new V3(0.6, 1, 0.35)), -0.5 + Math.sin(t * 10) * 0.45);
+    else pose(L, qE(0.1, 0, 0.12), -0.35);
+  }
+  const look = bot.body.worldToLocal((target || camera.getWorldPosition(new V3())).clone()).sub(bot.head.position);
+  const yaw = THREE.MathUtils.clamp(Math.atan2(look.x, look.z), -0.9, 0.9), pit = THREE.MathUtils.clamp(-Math.atan2(look.y, Math.hypot(look.x, look.z)), -0.5, 0.5);
+  bot.head.rotation.y += (yaw - bot.head.rotation.y) * Math.min(1, dt * 5); bot.head.rotation.x += (pit - bot.head.rotation.x) * Math.min(1, dt * 5);
+  if (target && !cheer) {
+    const a = bot.tipWorld(), pa = laser.geometry.attributes.position;
+    pa.setXYZ(0, a.x, a.y, a.z); pa.setXYZ(1, target.x, target.y, target.z); pa.needsUpdate = true;
+    laser.visible = true; laserDot.position.copy(target); laserDot.visible = true; laserDot.material.opacity = 0.6 + 0.4 * Math.sin(t * 12);
+  } else { laser.visible = false; laserDot.visible = false; }
+  if (bot.demo) { bot.demo.t -= dt; if (bot.demo.t <= 0) { const f = bot.demo.fn; bot.demo = null; f(); } }
+}
+
+// ---------- Karşı panoda: sosyal medya tabelası ----------
+function showLinkOverlay(url, short) {
+  let o = document.getElementById('linkbox');
+  if (!o) { o = document.createElement('div'); o.id = 'linkbox'; document.body.appendChild(o); }
+  o.innerHTML = '';
+  const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = short + '  ↗';
+  const x = document.createElement('button'); x.textContent = 'Kapat'; x.onclick = () => o.remove();
+  const tt = document.createElement('div'); tt.textContent = 'Bağlantıyı yeni sekmede aç:';
+  o.append(tt, a, x); a.addEventListener('click', () => setTimeout(() => o.remove(), 300));
+}
+function openLink(url) {
+  const sess = renderer.xr.getSession();
+  const short = url.replace(/^https:\/\/(www\.)?/, '');
+  let w = null; try { w = window.open(url, '_blank'); } catch (e) {}
+  if (w) { try { w.opener = null; } catch (e) {} setStatus('Yeni sekmede açıldı: ' + short, 4); return; }
+  // Tarayıcı engellediyse: VR'dan çık ve yeni sekmede açan bir düğme göster
+  const show = () => showLinkOverlay(url, short);
+  if (sess) sess.end().then(show, show); else show();
+}
+{
+  const sg = new THREE.Group(); sg.position.set(0.62, 1.7, -1.17); scene.add(sg);
+  const bgTex = canvasTex(1024, 460, (g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, w, h);
+    [['#feda75', 0], ['#fa7e1e', 0.3], ['#d62976', 0.55], ['#962fbf', 0.8], ['#4f5bd5', 1]].forEach(([c, o]) => gr.addColorStop(o, c));
+    g.fillStyle = gr; rr(g, 0, 0, w, h, 48); g.fill();
+    g.fillStyle = 'rgba(12,14,20,.93)'; rr(g, 12, 12, w - 24, h - 24, 40); g.fill();
+    g.fillStyle = '#fff'; g.font = 'bold 62px system-ui'; g.textAlign = 'center'; g.fillText('BARAN ÇİÇEK', w / 2, 88);
+    g.fillStyle = '#cbd5e1'; g.font = '32px system-ui'; g.fillText('Bu atölyeyi yapan · takip et, dokun ve aç!', w / 2, 134);
+  });
+  sg.add(new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.225), new THREE.MeshBasicMaterial({ map: bgTex, transparent: true })));
+  [['INSTAGRAM  @baranncicek19', 0xd62976, 'https://www.instagram.com/baranncicek19/'],
+   ['GITHUB  Rainclover8', 0x334155, 'https://github.com/Rainclover8'],
+   ['LINKEDIN  cicekbaran', 0x0a66c2, 'https://www.linkedin.com/in/cicekbaran/']].forEach(([txt, col, url], i) => {
+    const b = uiButton(txt, col, () => openLink(url), 0.42, 0.036); b.position.set(0, 0.004 - i * 0.043, 0.012); sg.add(b);
+  });
+}
+
+// =====================================================================
+//  EĞİTMEN: sıfırdan dersler
+// =====================================================================
+const anyColTo = pin => { for (let c = 0; c < NC; c++) if (same(`0:${c}`, pin) || same(`5:${c}`, pin)) return true; return false; };
+function clearHoles(ids) {
+  for (const id of ids) { const o = occ.get(id); if (!o) continue; if (parts.includes(o)) removePart(o); else removeWire(o); }
+}
+function ensurePart(type, row, c) {
+  row = String(row);
+  let p = parts.find(q => q.type === type && q.row === row && q.c === c);
+  if (p && p.burnt) { removePart(p); p = null; }
+  if (!p) { clearHoles(holesFor(type, row, c)); p = placePart(type, row, c); }
+  if (p.flipped) flipPart(p);
+  return p;
+}
+function ensureWire(a, b) {
+  NET = buildNets(); if (same(a, b)) return;
+  clearHoles([a, b].filter(id => !id.startsWith('P'))); addWire(a, b);
+}
+function pressFor(p, ms = 1500) { setTool('hand'); p.pressed = true; setTimeout(() => { p.pressed = false; }, ms); }
+let potAuto = 0;
+const potLedVaries = (pot) => {
+  const lo = solve({ d13v: false, potOverride: new Map([[pot, 0.15]]) }), hi = solve({ d13v: false, potOverride: new Map([[pot, 0.85]]) });
+  return leds().some(l => Math.abs((lo.leds.get(l)?.bright ?? 0) - (hi.leds.get(l)?.bright ?? 0)) > 0.15 && (lo.leds.get(l)?.withR || hi.leds.get(l)?.withR));
+};
+const colHL = (c, rows) => rows.map(r => `${r}:${c}`);
+const resNonPowerLegs = () => partsT('res').flatMap(r => r.legs.filter(x => !same(x, 'P5V') && !same(x, 'PD13')));
+const revHint = (pred) => pred() ? 'Parça ters görünüyor: + (uzun) bacak artı tarafına gelmeli. ÇEVİR (R) aracıyla parçaya dokun.' : null;
+
+const LESSONS = [
+  { name: 'Tanışma: Breadboard ve kart', learned: ['Breadboard sütunları içeride birbirine bağlıdır', 'Orta kanal üst ve alt yarıyı ayırır', 'Güç rayları boydan boya bağlıdır', 'Akım 5V → parçalar → GND döngüsünde akar'],
+    steps: [
+      { t: 'Hoş geldin!', d: "Merhaba, ben VOLT, senin eğitmeninim! Bu atölyede sıfırdan elektronik öğreneceksin. Soldaki ARAÇLAR panelinden parça seçip ortadaki breadboard'a yerleştirirsin. Quest'te tetikle, bilgisayarda tıklayarak seçersin.", why: 'Her adımda önce NE yapacağını, sonra NEDEN yaptığını göreceksin. Takılırsan BANA GÖSTER düğmesi o adımı senin yerine yapar. Bir şey ters giderse eğitmen sebebini ve çözümünü anlatır.', next: true },
+      { t: 'Breadboard nedir?', d: 'Breadboard, lehim yapmadan devre kurmanı sağlar. Parlayan 5 deliğe bak: a–e satırlarında AYNI SÜTUNDAKİ delikler içeride metal bir şeritle birbirine bağlıdır.', why: "Yani bir parçanın bacağını a4'e, kabloyu b4'e takarsan ikisi aynı noktaya bağlanmış olur. Ama sütunlar birbirinden ayrıdır: a4 ile a5 bağlı DEĞİLDİR.", hl: colHL(3, [0, 1, 2, 3, 4]), next: true },
+      { t: 'Orta kanal', d: 'Alt yarıdaki f–j satırları da sütun sütun kendi içinde bağlıdır. Ortadaki boşluk (kanal) üst ve alt yarıyı birbirinden ayırır.', why: 'Kanal, çiplerin iki sıra bacağını kısa devre yapmadan takabilmek için vardır. Yani a4 ile f4 bağlı DEĞİLDİR.', hl: colHL(3, [5, 6, 7, 8, 9]), next: true },
+      { t: 'Güç rayları', d: 'En üst ve en alttaki kırmızı (+) ve mavi (−) çizgili satırlar boydan boya bağlıdır. Bunlara güç rayı denir.', why: "5V'u + rayına, GND'yi − rayına bir kez bağlarsın; sonra her parçaya kısa kablolarla güç dağıtırsın. Büyük devrelerde işini çok kolaylaştırır.", hl: [0, 6, 12, 18, 24, 29].flatMap(c => [`t+:${c}`, `t-:${c}`]), next: true },
+      { t: 'Geliştirme kartı', d: "Soldaki kart devrenin beynidir. 5V = artı uç, GND = eksi uç (toprak). D7, D8, D9, D13 dijital pinlerdir; A0 ve A1 analog giriştir; A4 ve A5 aynı zamanda I2C (SDA/SCL) haberleşme hattıdır. Karta yüklenen kodu PROGRAM düğmesiyle seçersin.", why: "Elektrik bir döngüde akar: 5V'tan çıkar, parçalardan geçer ve GND'ye döner. Döngü bir yerden koparsa (açık devre) hiçbir şey çalışmaz.", hl: PINS.map(p => p[0]), next: true },
+      { t: 'Üç altın kural', d: "1) Devre kapalı bir döngü olmalı.\n2) LED'e mutlaka seri direnç tak.\n3) 5V'u ASLA doğrudan GND'ye bağlama (kısa devre).", why: 'Hata yaparsan korkma, öğrenmenin en iyi yolu bu! Eğitmen ne olduğunu, nedenini ve nasıl düzelteceğini anlatacak. İstediğin an KONTROL ET düğmesiyle devreni taratabilirsin.', next: true },
+    ] },
+  { name: "İlk LED'in", learned: ['Kabloyla 5V ve GND taşımak', 'Seri bağlantı: direnç + LED', "LED'in yönü: uzun bacak +", 'Ohm yasası: I = V / R'],
+    steps: [
+      { t: "5V'u breadboard'a getir", d: "KABLO aracını seç (0). Önce kartın 5V pinine, sonra breadboard'da parlayan a4 deliğine dokun.", why: 'Böylece a–e satırlarındaki 4. sütunun tamamı 5V olur.', gw: [['P5V', '0:3']], check: () => anyColTo('P5V'), auto: () => ensureWire('P5V', '0:3') },
+      { t: 'Direnci tak', d: 'DİRENÇ aracını seç (4) ve c4 deliğine dokun. Direnç c4 ile c8 arasına yerleşir.', why: "Direnç akımı sınırlar. LED doğrudan 5V'a bağlanırsa çok akım çeker ve yanar. 220Ω ile akım ≈ (5V − 2V) / 220Ω ≈ 14 mA olur, bu LED için ideal.", g: { type: 'res', row: '2', c: 3 }, check: () => partsT('res').some(r => r.legs.some(l => same(l, 'P5V'))), auto: () => ensurePart('res', '2', 3) },
+      { t: "LED'i tak", d: "KIRMIZI LED'i seç (2) ve d8 deliğine dokun. LED'in + (uzun) bacağı d8'e, − (kısa) bacağı d9'a gelir.", why: "d8, direncin ikinci bacağıyla (c8) aynı sütunda; yani direnç ile LED SERİ bağlandı, aynı akım ikisinden de geçer. LED'in yönü önemli: + bacak akımın geldiği tarafa bakmalı.", g: { type: 'ledR', row: '3', c: 7 },
+        check: () => leds().some(l => resNonPowerLegs().some(x => same(x, anode(l)))), hint: () => revHint(() => leds().some(l => resNonPowerLegs().some(x => same(x, cathode(l))))), auto: () => ensurePart('ledR', '3', 7) },
+      { t: 'Devreyi kapat', d: 'KABLO ile e9 deliğinden kartın GND pinine bağlan.', why: 'Şimdi döngü tamam: 5V → direnç → LED → GND. Akım dolaşabildiği için LED yanar!', gw: [['4:8', 'PGND']], check: () => litNow > 0, auto: () => ensureWire('4:8', 'PGND') },
+      { t: 'Ohm yasası', d: 'Tebrikler, ilk devren çalışıyor! Formül: Akım (I) = Gerilim (V) / Direnç (R).', why: 'Direnç büyürse akım azalır ve LED sönükleşir. Direnç çok küçülürse akım artar ve LED yanar. Merak ediyorsan SİL ile direnci çıkar, yerine kablo koy; ne olduğunu eğitmen açıklayacak.', next: true },
+    ] },
+  { name: 'Butonla kontrol', learned: ['Açık devre ve kapalı devre', 'Buton bir anahtardır', 'Seri bağlı anahtar akımı keser'],
+    prefill: () => { placePart('res', '2', 3); placePart('ledR', '3', 7); addWire('4:8', 'PGND'); },
+    steps: [
+      { t: 'Butonu tak', d: 'Önceki devreyi senin için kurdum ama 5V kablosu yok. BUTON aracını seç (5) ve b2 deliğine dokun. Buton b2 ile b4 arasına yerleşir.', why: 'b4, direncin bacağıyla (c4) aynı sütunda. Buton, 5V ile direnç arasında bir köprü olacak.', g: { type: 'btn', row: '1', c: 1 }, check: () => partsT('btn').some(b => b.legs.some(l => partsT('res').some(r => r.legs.some(x => same(x, l))))), auto: () => ensurePart('btn', '1', 1) },
+      { t: "5V'u butona bağla", d: '5V pininden a2 deliğine KABLO çek.', why: 'Buton basılı değilken iki bacağı birbirinden ayrıktır. Devre açık kalır ve LED yanmaz. Dene ve gör!', gw: [['P5V', '0:1']], check: () => partsT('btn').some(b => b.legs.some(l => same(l, 'P5V'))), auto: () => ensureWire('P5V', '0:1') },
+      { t: 'Bas ve gör', d: 'EL aracını seç (1) ve butona basılı tut. Bilgisayarda fareyle basılı tut.', why: 'Basınca içindeki metal köprü iki bacağı birleştirir, devre kapanır ve LED yanar. Bırakınca devre yine açılır.', check: () => seen.pressLit, auto: () => { const b = partsT('btn')[0]; if (b) pressFor(b); } },
+      { t: 'Anahtar mantığı', d: 'Buton, evdeki ışık anahtarı gibi bir anahtardır: devreyi açar ya da kapatır.', why: "Kodla da buton okunabilir (digitalRead). Gerçek devrelerde butonun okunduğu pine bir 'pull-down' direnci eklenir; böylece pin boşta kalıp rastgele değer okumaz.", next: true },
+    ] },
+  { name: 'Kodla kontrol: Blink', learned: ['Dijital çıkış: HIGH = 5V, LOW = 0V', 'digitalWrite ve delay komutları', 'loop() sürekli tekrar eder'],
+    prefill: () => { placePart('res', '2', 3); placePart('ledR', '3', 7); addWire('4:8', 'PGND'); },
+    steps: [
+      { t: "D13'e bağla", d: 'Devre hazır, ama bu kez 5V yerine kart kontrol edecek. KABLO ile D13 pininden a4 deliğine bağlan.', why: 'D13 bir dijital çıkış pinidir. Kod onu HIGH (5V) ya da LOW (0V) yapabilir. Program şu an boş olduğu için LED yanmaz.', gw: [['PD13', '0:3']], check: () => partsT('res').some(r => r.legs.some(x => same(x, 'PD13'))), auto: () => ensureWire('PD13', '0:3') },
+      { t: 'Pini aç', d: "Kartın önündeki turuncu PROGRAM düğmesine basarak 'D13 Açık' programını seç.", why: 'digitalWrite(13, HIGH) komutu D13\'e 5V verir. Kod ekranında programın kendisini görebilirsin.', check: () => prog.id === 'on' && litNow > 0, auto: () => setProgram('on') },
+      { t: 'Yanıp sönsün', d: "Şimdi PROGRAM'dan 'Yanıp Sön' seç.", why: "Kod pini HIGH yapar, 500 ms bekler (delay), LOW yapar, yine bekler. loop() içindeki her şey sonsuza kadar tekrar eder.", check: () => prog.id === 'blink' && seen.toggles >= 3, auto: () => setProgram('blink') },
+      { t: "Kartın kendi LED'i", d: "Kartın üstündeki küçük turuncu L LED'i de seninkiyle birlikte yanıp sönüyor.", why: "Arduino tarzı kartlarda D13 pini, kartın üzerindeki L LED'ine de bağlıdır. Yeni bir kartı denemek için yazılan ilk programa bu yüzden 'Blink' denir.", hl: ['PD13'], next: true },
+    ] },
+  { name: 'Buzzer ile alarm', learned: ['Aktif buzzer gerilim verince öter', 'Bir çıkış pini farklı parçaları sürebilir', 'Hangi parça neden direnç ister?'],
+    steps: [
+      { t: "Buzzer'ı tak", d: 'BUZZER aracını seç (6) ve g4 deliğine dokun. Buzzer g4 (+) ile g6 (−) arasına yerleşir.', why: "Aktif buzzer'ın içinde kendi titreşim devresi vardır; gerilim verince kendiliğinden öter. LED gibi bunun da + bacağı uzundur.", g: { type: 'buz', row: '6', c: 3 }, check: () => partsT('buz').length > 0, auto: () => ensurePart('buz', '6', 3) },
+      { t: "+ bacağı D13'e", d: 'KABLO ile D13 pininden f4 deliğine bağlan.', why: "f4, buzzer'ın + bacağıyla (g4) aynı sütunda.", gw: [['PD13', '5:3']], check: () => partsT('buz').some(b => same(anode(b), 'PD13')), hint: () => revHint(() => partsT('buz').some(b => same(cathode(b), 'PD13'))), auto: () => ensureWire('PD13', '5:3') },
+      { t: "− bacağı GND'ye", d: 'KABLO ile h6 deliğinden GND pinine bağlan.', why: "Döngü tamamlanınca akım buzzer'ın içinden geçebilir.", gw: [['7:5', 'PGND']], check: () => partsT('buz').some(b => same(cathode(b), 'PGND')), auto: () => ensureWire('7:5', 'PGND') },
+      { t: 'Alarmı çalıştır', d: "PROGRAM'dan 'Yanıp Sön' seç. Buzzer bip bip ötecek!", why: "Aynı Blink kodu bu kez LED yerine buzzer'ı açıp kapatıyor. Çıkış pini neye bağlıysa onu kontrol eder.", check: () => prog.id === 'blink' && seen.buzz, auto: () => setProgram('blink') },
+      { t: 'Neden direnç yok?', d: "Buzzer'a direnç takmadık, peki neden yanmadı?", why: "Aktif buzzer'ın iç direnci yüksektir ve kendi devresi akımı sınırlar (~20–30 mA). LED ise neredeyse hiç direnç göstermez; bu yüzden LED'e her zaman seri direnç gerekir.", next: true },
+    ] },
+  { name: 'Potansiyometre: parlaklık', learned: ['Potansiyometre ayarlanabilir bir dirençtir', 'Direnç arttıkça akım ve parlaklık azalır', 'Koruma direnci neden şart?', 'Gerilim bölücü ve analogRead'],
+    steps: [
+      { t: 'Potansiyometreyi tak', d: "POTANSİYOMETRE aracını seç (7) ve b13 deliğine dokun. 3 bacağı b13, b14 ve b15'e yerleşir.", why: "Potansiyometre ayarlanabilir dirençtir. Dış iki bacak arası hep 10kΩ'dur; ortadaki bacak (silici) düğmeyle iki uç arasında kayar.", g: { type: 'pot', row: '1', c: 12 }, check: () => partsT('pot').length > 0, auto: () => ensurePart('pot', '1', 12) },
+      { t: "5V'u bir uca", d: 'KABLO ile 5V pininden a13 deliğine bağlan.', why: 'Akım sol bacaktan girip orta bacaktan çıkacak; aradaki direnç düğmenin konumuna bağlı.', gw: [['P5V', '0:12']], check: () => partsT('pot').some(p => same(p.a, 'P5V') || same(p.b, 'P5V')), auto: () => ensureWire('P5V', '0:12') },
+      { t: 'Koruma direnci', d: "DİRENÇ'i (4) c14 deliğine tak (c14–c18).", why: 'c14, potun orta bacağıyla (b14) aynı sütunda. Düğme sıfıra gelirse pot 0Ω olur; o anda LED\'i bu 220Ω direnç korur. Bu direnç olmasa LED yanardı!', g: { type: 'res', row: '2', c: 13 }, check: () => partsT('res').some(r => partsT('pot').some(p => r.legs.some(x => same(x, p.w)))), auto: () => ensurePart('res', '2', 13) },
+      { t: "LED'i tak", d: "YEŞİL LED'i (3) d18 deliğine tak: + bacak d18, − bacak d19.", why: "d18, direncin diğer ucuyla (c18) aynı sütunda: pot → direnç → LED seri bağlandı.", g: { type: 'ledG', row: '3', c: 17 }, check: () => leds().some(l => partsT('res').some(r => r.legs.some(x => same(x, anode(l)) && !partsT('pot').some(p => same(x, p.w))))), hint: () => revHint(() => leds().some(l => partsT('res').some(r => r.legs.some(x => same(x, cathode(l)))))), auto: () => ensurePart('ledG', '3', 17) },
+      { t: "GND'ye bağla", d: 'KABLO ile e19 deliğinden GND pinine bağlan.', why: 'Döngü tamam. LED şu an orta parlaklıkta, çünkü pot yarıda (≈ 5kΩ + 220Ω).', gw: [['4:18', 'PGND']], check: () => litNow > 0, auto: () => ensureWire('4:18', 'PGND') },
+      { t: 'Düğmeyi çevir', d: "EL aracını seç (1) ve potun düğmesine basılı tut. Düğme döndükçe LED'in parlaklığı değişecek. Durum yazısında direnci izle.", why: 'Toplam direnç 220Ω ile 10.220Ω arasında değişir. I = V / R olduğu için akım, dolayısıyla parlaklık da değişir. Dimmer (ışık ayarı) düğmeleri böyle çalışır.', check: () => partsT('pot').some(p => p.moved && potLedVaries(p)), auto: () => { setTool('hand'); potAuto = 3; } },
+      { t: 'Gerilim bölücü', d: "Potun iki dış ucunu 5V ve GND'ye, orta bacağını A0'a bağlarsan kart düğmenin konumunu okuyabilir.", why: 'Bu bağlantıya gerilim bölücü denir. Orta bacakta 0–5V arası bir gerilim oluşur; analogRead(A0) bunu 0–1023 arası bir sayıya çevirir. Servo dersinde bunu kullanacağız!', next: true },
+    ] },
+  { name: 'Servo motor', learned: ['Servo istenen açıya döner (0–180°)', 'Kablolar: kahverengi GND, kırmızı 5V, turuncu sinyal', 'PWM sinyali açıyı belirler', 'analogRead + map ile kumanda'],
+    steps: [
+      { t: 'Servoyu tak', d: "SERVO MOTOR aracını seç (8) ve g21 deliğine dokun. Kablo ucu g21, g22 ve g23'e takılır.", why: 'Servo motor, istenen açıya dönüp orada duran bir motordur. Robot kollarında, RC araba direksiyonlarında ve otomatik kapaklarda kullanılır.', g: { type: 'servo', row: '6', c: 20 }, check: () => partsT('servo').length > 0, auto: () => ensurePart('servo', '6', 20) },
+      { t: 'Kahverengi → GND', d: 'KABLO ile f21 deliğinden GND pinine bağlan.', why: 'Servonun 3 kablosu vardır: kahverengi (ya da siyah) = GND, kırmızı = 5V, turuncu (ya da sarı) = sinyal. Renkler standarttır, ezberle!', gw: [['5:20', 'PGND']], check: () => partsT('servo').some(s => same(s.legs[0], 'PGND')), auto: () => ensureWire('5:20', 'PGND') },
+      { t: 'Kırmızı → 5V', d: 'KABLO ile f22 deliğinden 5V pinine bağlan.', why: "Motor gücünü 5V'tan alır. Gerçekte büyük servolar karttan fazla akım çekebilir; onlar için ayrı bir güç kaynağı kullanılır.", gw: [['5:21', 'P5V']], check: () => partsT('servo').some(s => same(s.legs[1], 'P5V')), auto: () => ensureWire('5:21', 'P5V') },
+      { t: 'Turuncu → D9', d: 'KABLO ile f23 deliğinden D9~ pinine bağlan.', why: 'Sinyal kablosu açıyı söyler. Kart bu pine saniyede 50 darbe (PWM) gönderir: 1 ms ≈ 0°, 1,5 ms ≈ 90°, 2 ms ≈ 180°. Pindeki ~ işareti PWM destekli olduğunu gösterir.', gw: [['5:22', 'PD9']], check: () => partsT('servo').some(s => same(s.legs[2], 'PD9')), auto: () => ensureWire('5:22', 'PD9') },
+      { t: 'Taramayı başlat', d: "PROGRAM'dan 'Servo Tarama' seç ve servonun beyaz kolunu izle.", why: "Kod açıyı 0'dan 180'e birer birer artırıyor (s.write(a)), sonra geri getiriyor. Seri monitörde açıyı görebilirsin.", check: () => prog.id === 'sweep' && seen.servoTravel > 120, auto: () => setProgram('sweep') },
+      { t: 'Kumanda için pot', d: "Şimdi servoyu bir düğmeyle yöneteceğiz. POTANSİYOMETRE'yi (7) b25 deliğine tak.", why: 'Pot burada direnç olarak değil, gerilim bölücü olarak kullanılacak.', g: { type: 'pot', row: '1', c: 24 }, check: () => partsT('pot').length > 0, auto: () => ensurePart('pot', '1', 24) },
+      { t: 'Potu besle', d: "KABLO ile 5V pininden a25'e, sonra a27'den alttaki GND pinine bağlan.", why: "Potun iki dış bacağı 5V ve GND'ye bağlanınca orta bacak, düğmenin konumuna göre 0–5V arası bir gerilim verir.", gw: [['P5V', '0:24'], ['0:26', 'PGND2']], check: () => partsT('pot').some(p => (same(p.a, 'P5V') && same(p.b, 'PGND')) || (same(p.b, 'P5V') && same(p.a, 'PGND'))), auto: () => { ensureWire('P5V', '0:24'); ensureWire('0:26', 'PGND2'); } },
+      { t: 'Orta bacak → A0', d: 'KABLO ile a26 deliğinden A0 pinine bağlan.', why: "A0 analog giriştir: 0V'u 0, 5V'u 1023 olarak okur. Arası da orantılı bir sayıdır.", gw: [['0:25', 'PA0']], check: () => partsT('pot').some(p => same(p.w, 'PA0')), auto: () => ensureWire('0:25', 'PA0') },
+      { t: 'Düğmeyle kumanda', d: "PROGRAM'dan 'Pot → Servo' seç, sonra EL aracıyla potun düğmesini basılı tutarak çevir.", why: 'map(v, 0, 1023, 0, 180) okunan değeri açıya çevirir. Düğmeyi çevirdikçe servo kolu onu takip eder. Seri monitörde A0 değerini izle!', check: () => prog.id === 'potservo' && readA0() != null && seen.potServo > 60, auto: () => { setProgram('potservo'); setTool('hand'); potAuto = 3; } },
+    ] },
+  { name: 'Ultrasonik sensör', learned: ['HC-SR04 ses yankısıyla mesafe ölçer', 'Bacaklar: VCC, TRIG, ECHO, GND', 'Mesafe = süre × 0,034 / 2', 'Ölçülen mesafeye göre karar veren program'],
+    steps: [
+      { t: 'Sensörü tak', d: "ULTRASONİK SENSÖR aracını seç (9) ve g9 deliğine dokun. 4 bacağı g9, g10, g11 ve g12'ye yerleşir.", why: "HC-SR04 iki göze benzer: biri insan kulağının duyamayacağı 40 kHz'lik bir ses gönderir, diğeri yankıyı dinler. Yarasalar da avlanırken aynı yöntemi kullanır!", g: { type: 'sonar', row: '6', c: 8 }, check: () => partsT('sonar').length > 0, auto: () => ensurePart('sonar', '6', 8) },
+      { t: 'VCC → 5V', d: 'KABLO ile f9 deliğinden 5V pinine bağlan.', why: 'Bacak sırası soldan: VCC, TRIG, ECHO, GND. Ters beslemek sensörü yakabilir, sıraya dikkat!', gw: [['5:8', 'P5V']], check: () => partsT('sonar').some(s => same(s.legs[0], 'P5V')), auto: () => ensureWire('5:8', 'P5V') },
+      { t: 'TRIG → D7', d: 'KABLO ile f10 deliğinden D7 pinine bağlan.', why: 'TRIG (tetik): kart buraya 10 mikrosaniyelik bir darbe verir ve sensör bir ses patlaması gönderir.', gw: [['5:9', 'PD7']], check: () => partsT('sonar').some(s => same(s.legs[1], 'PD7')), auto: () => ensureWire('5:9', 'PD7') },
+      { t: 'ECHO → D8', d: 'KABLO ile f11 deliğinden D8 pinine bağlan.', why: 'ECHO (yankı): ses gidip geri dönene kadar bu pin HIGH kalır. Kart bu süreyi pulseIn ile ölçer.', gw: [['5:10', 'PD8']], check: () => partsT('sonar').some(s => same(s.legs[2], 'PD8')), auto: () => ensureWire('5:10', 'PD8') },
+      { t: "GND'ye bağla", d: 'KABLO ile f12 deliğinden alttaki GND pinine bağlan.', why: 'Kartta iki GND pini var; ikisi de içeride aynı yere bağlıdır. Hangisini kullanırsan kullan.', gw: [['5:11', 'PGND2']], check: () => partsT('sonar').some(s => same(s.legs[3], 'PGND')), auto: () => ensureWire('5:11', 'PGND2') },
+      { t: 'Mesafeyi ölç', d: "PROGRAM'dan 'Mesafe Ölçer' seç. Sonra sensörün arkasındaki sarı ENGEL'i tutup sürükle. VR'da elini de sensörün arkasına koyabilirsin.", why: "Mesafe = süre × ses hızı / 2. Ses hızı ≈ 0,034 cm/µs. 2'ye bölüyoruz çünkü ses engele gidip geri geliyor. Seri monitörde mesafeyi izle!", check: () => prog.id === 'dist' && seen.dMax - seen.dMin > 30, auto: () => { setProgram('dist'); obstacleAuto = 3; } },
+      { t: 'Park sensörü: buzzer', d: "Şimdi bir park sensörü yapalım. BUZZER'ı (6) g16 deliğine tak (+ g16, − g18).", why: 'Mesafeye göre bip sıklığı değişecek, tıpkı arabalardaki gibi.', g: { type: 'buz', row: '6', c: 15 }, check: () => partsT('buz').length > 0, auto: () => ensurePart('buz', '6', 15) },
+      { t: "Buzzer'ı bağla", d: "KABLO ile D13 pininden f16'ya, sonra h18 deliğinden GND pinine bağlan.", why: "Buzzer'ı Ders 5'teki gibi D13 ile süreceğiz.", gw: [['PD13', '5:15'], ['7:17', 'PGND']], check: () => partsT('buz').some(b => same(anode(b), 'PD13') && same(cathode(b), 'PGND')), hint: () => revHint(() => partsT('buz').some(b => same(cathode(b), 'PD13'))), auto: () => { ensureWire('PD13', '5:15'); ensureWire('7:17', 'PGND'); } },
+      { t: 'Park sensörü', d: "PROGRAM'dan 'Park Sensörü' seç ve ENGEL'i sensöre yaklaştır. Yaklaştıkça bip sıklaşır, 10 cm'nin altında sürekli öter!", why: 'Kod bekleme süresini mesafeyle orantılı yapar: delay(cm × 5). Yakın = kısa bekleme = hızlı bip. Arabalardaki park sensörleri tam olarak böyle çalışır.', check: () => prog.id === 'park' && seen.parkBuzz, auto: () => { setProgram('park'); obstacleT = 0.12; } },
+    ] },
+  { name: 'LCD ekran', learned: ['16x2 LCD: 2 satır, satır başına 16 karakter', 'I2C: sadece 2 veri kablosu (SDA, SCL)', 'Güç var ama veri yoksa: kareler', 'LCD Türkçe karakter gösteremez'],
+    steps: [
+      { t: 'LCD ekranı tak', d: "LCD EKRAN aracını seç (L tuşu) ve a4 deliğine dokun. 4 bacağı a4, a5, a6 ve a7'ye yerleşir.", why: "Bu bir 16x2 LCD: 2 satır, satır başına 16 karakter. Arkasındaki küçük siyah kart bir I2C dönüştürücüdür; normalde 16 kablo isteyen ekranı sadece 4 kabloyla bağlamanı sağlar.", g: { type: 'lcd', row: '0', c: 3 }, check: () => partsT('lcd').length > 0, auto: () => ensurePart('lcd', '0', 3) },
+      { t: 'GND bağla', d: 'KABLO ile b4 deliğinden GND pinine bağlan.', why: 'Bacak sırası soldan: GND, VCC, SDA, SCL. Önce toprağı (GND), sonra gücü bağlamak iyi bir alışkanlıktır.', gw: [['1:3', 'PGND']], check: () => partsT('lcd').some(p => same(p.legs[0], 'PGND')), auto: () => ensureWire('1:3', 'PGND') },
+      { t: 'VCC → 5V', d: 'KABLO ile b5 deliğinden 5V pinine bağlan. Sonra ekrana bak!', why: 'Ekran güç alınca arka ışığı yanar. Ama henüz veri kablosu yok, yani kart onunla konuşamıyor.', gw: [['1:4', 'P5V']], check: () => partsT('lcd').some(p => same(p.legs[1], 'P5V')), auto: () => ensureWire('1:4', 'P5V') },
+      { t: 'Neden kareler var?', d: 'Ekranın üst satırında dolu kareler görüyorsun. Bu bir arıza değil!', why: "LCD güç alıp hiç komut almadığında üst satırı kare kare gösterir. Gerçek hayattaki 'ekranım sadece kare gösteriyor' sorununun sebebi genelde budur: veri kabloları (SDA/SCL) yanlış ya da kod çalışmıyor. Bazen de arkadaki mavi kontrast potunu çevirmek gerekir.", next: true },
+      { t: 'SDA → A4', d: 'KABLO ile b6 deliğinden A4 SDA pinine bağlan.', why: "SDA (Serial Data) veri hattıdır. I2C'de birçok cihaz aynı iki kabloyu paylaşabilir; her birinin kendi adresi vardır (bu LCD'ninki 0x27).", gw: [['1:5', 'PA4']], check: () => partsT('lcd').some(p => same(p.legs[2], 'PA4')), auto: () => ensureWire('1:5', 'PA4') },
+      { t: 'SCL → A5', d: 'KABLO ile b7 deliğinden A5 SCL pinine bağlan.', why: "SCL (Serial Clock) saat hattıdır: kart her 'tık'ta bir bit veri gönderir. SDA ile SCL'yi karıştırırsan ekran yine sadece kare gösterir.", gw: [['1:6', 'PA5']], check: () => partsT('lcd').some(p => same(p.legs[3], 'PA5')), auto: () => ensureWire('1:6', 'PA5') },
+      { t: 'Yazı yazdır', d: "PROGRAM'dan 'LCD Merhaba' seç ve ekrana bak!", why: 'lcd.setCursor(sütun, satır) imleci konumlandırır, lcd.print() yazar. Alt satırdaki sayaç her saniye artıyor.', check: () => prog.id === 'lcd' && seen.lcdText, auto: () => setProgram('lcd') },
+      { t: 'Türkçe karakter?', d: "Ekranda 'Dünya' yerine 'Dunya' yazdığını fark ettin mi?", why: 'Bu LCD\'lerin yazı tipinde ç, ğ, ı, ö, ş, ü harfleri yoktur. Bu yüzden kodda Türkçe karakter kullanılmaz. İstersen lcd.createChar() ile kendi karakterini çizebilirsin (en fazla 8 tane).', next: true },
+    ] },
+  { name: 'Sıcaklık sensörü', learned: ['LM35: her 1°C için 10 mV verir', 'analogRead → mV → °C dönüşümü', 'Ölçüp karar veren termostat', 'Sensörü ters takmak onu ısıtır'],
+    prefill: () => { placePart('lcd', '0', 3); addWire('1:3', 'PGND'); addWire('1:4', 'P5V'); addWire('1:5', 'PA4'); addWire('1:6', 'PA5'); },
+    steps: [
+      { t: 'Sensörü tak', d: "LCD'yi senin için bağladım. SICAKLIK SENSÖRÜ aracını seç (T tuşu) ve g15 deliğine dokun. 3 bacağı g15, g16 ve g17'ye yerleşir.", why: 'LM35 küçük bir sıcaklık sensörüdür. Düz yüzü sana bakarken bacaklar soldan: +5V, ÇIKIŞ, GND. Çıkış gerilimi sıcaklıkla doğru orantılıdır.', g: { type: 'temp', row: '6', c: 14 }, check: () => partsT('temp').length > 0, auto: () => ensurePart('temp', '6', 14) },
+      { t: '+5V bacağı', d: 'KABLO ile f15 deliğinden 5V pinine bağlan.', why: 'Sensörün içinde küçük bir devre var; çalışmak için beslemeye ihtiyacı var.', gw: [['5:14', 'P5V']], check: () => partsT('temp').some(p => same(p.legs[0], 'P5V')), auto: () => ensureWire('5:14', 'P5V') },
+      { t: 'Çıkış → A1', d: 'KABLO ile f16 deliğinden A1 pinine bağlan.', why: "Orta bacak sıcaklığa göre bir gerilim verir: 25°C'de 250 mV, 30°C'de 300 mV. A1 analog giriş olduğu için bu gerilimi ölçebilir.", gw: [['5:15', 'PA1']], check: () => partsT('temp').some(p => same(p.legs[1], 'PA1')), auto: () => ensureWire('5:15', 'PA1') },
+      { t: "GND'ye bağla", d: 'KABLO ile f17 deliğinden alttaki GND pinine bağlan.', why: 'Dikkat: LM35\'i ters takarsan (5V ile GND yer değiştirirse) çok ısınır ve parmağını yakabilir!', gw: [['5:16', 'PGND2']], check: () => partsT('temp').some(p => same(p.legs[2], 'PGND')), auto: () => ensureWire('5:16', 'PGND2') },
+      { t: 'Termometreyi çalıştır', d: "PROGRAM'dan 'Termometre' seç. LCD'de oda sıcaklığını göreceksin.", why: "Kod A1'i okur (0–1023), bunu milivolta çevirir (× 5000 / 1023) ve 10'a böler, çünkü LM35 her 1°C için 10 mV verir.", check: () => prog.id === 'temp' && ctxNow.tempC != null, auto: () => setProgram('temp') },
+      { t: 'Parmağınla ısıt', d: "EL aracını seç (1) ve sensörü basılı tutarak parmağınla ısıt. 30°C'yi geçince D13 açılır (kartın L LED'i yanar).", why: "Vücut sıcaklığın (~36°C) sensörü ısıtır. Kod 'c > 30' ise D13'ü açıyor: bu bir termostattır. D13'e LED, buzzer ya da röleyle bir fan bağlayabilirsin. Bıraktığında sensör yavaşça soğur.", check: () => prog.id === 'temp' && seen.tempMax > 30, auto: () => { setTool('hand'); tempAuto = 5; } },
+      { t: 'Gerçek hayatta', d: 'Klimalar, buzdolapları, 3D yazıcı tablaları ve akıllı seralar hep böyle çalışır: ÖLÇ → KARŞILAŞTIR → KARAR VER.', why: 'Bu üçlüye kontrol döngüsü denir. Akıllı bir serada sıcaklık 30°C\'yi geçince fanı açmak, tam olarak bu dersteki kod kadar basittir.', next: true },
+    ] },
+  { name: 'RGB LED ve renk karıştırma', learned: ['RGB LED = tek gövdede 3 LED', 'Ortak katot: en uzun bacak GND', 'Her renge ayrı direnç', 'PWM (analogWrite) ile parlaklık ve renk karışımı'],
+    steps: [
+      { t: 'RGB LED\'i tak', d: "RGB LED aracını seç (G tuşu) ve g11 deliğine dokun. 4 bacağı g11, g12, g13 ve g14'e yerleşir.", why: 'RGB LED tek bir gövdede kırmızı, yeşil ve mavi üç küçük LED barındırır. Bacaklar soldan: R (kırmızı), − (ortak, en uzun bacak), G (yeşil), B (mavi). Ekranlardaki her piksel de aynı fikirle çalışır!', g: { type: 'rgb', row: '6', c: 10 }, check: () => partsT('rgb').length > 0, auto: () => ensurePart('rgb', '6', 10) },
+      { t: 'Ortak bacak → GND', d: "KABLO ile f12 deliğinden GND pinine bağlan.", why: "Bu bir 'ortak katot' RGB LED: üç LED'in eksi uçları içeride birleşip tek bir bacağa çıkar. O bacak GND'ye gider.", gw: [['5:11', 'PGND']], check: () => partsT('rgb').some(p => same(p.legs[1], 'PGND')), auto: () => ensureWire('5:11', 'PGND') },
+      { t: 'Kırmızıya direnç', d: "DİRENÇ aracını seç (3) ve i11 deliğine dokun (i11 → i15).", why: "Üç renk ayrı LED olduğu için HER birine ayrı 220Ω gerekir. Ortak bacağa tek direnç koymak işe yaramaz: renkler birbirinin akımını çalar ve parlaklıkları eşit olmaz.", g: { type: 'res', row: '8', c: 10 }, check: () => parts.some(p => p.type === 'res' && (same(p.a, '6:10') || same(p.b, '6:10'))), auto: () => ensurePart('res', '8', 10) },
+      { t: 'Yeşile direnç', d: "Bir DİRENÇ daha: j13 deliğine dokun (j13 → j17).", why: 'Yeşil bacak g13 sütununda; direncin bir ucu aynı sütuna, diğer ucu boş bir sütuna gelir.', g: { type: 'res', row: '9', c: 12 }, check: () => parts.some(p => p.type === 'res' && (same(p.a, '6:12') || same(p.b, '6:12'))), auto: () => ensurePart('res', '9', 12) },
+      { t: 'Maviye direnç', d: "Son DİRENÇ: h14 deliğine dokun (h14 → h18).", why: 'Mavi LED genelde biraz daha yüksek gerilim ister (~3V). Gerçek projelerde mavi için bazen 100–150Ω seçilir; biz basit tutup hepsine 220Ω koyuyoruz.', g: { type: 'res', row: '7', c: 13 }, check: () => parts.some(p => p.type === 'res' && (same(p.a, '6:13') || same(p.b, '6:13'))), auto: () => ensurePart('res', '7', 13) },
+      { t: 'Renkleri pinlere bağla', d: 'KABLO ile: D9~ → f15 (kırmızı), D10~ → f17 (yeşil), D11~ → f18 (mavi).', why: "Bu üç pinin yanında ~ işareti var: PWM destekliler. PWM pini çok hızlı açıp kapatarak (saniyede ~500 kez) 'yarım parlaklık' gibi ara değerler üretir.", gw: [['PD9', '5:14'], ['PD10', '5:16'], ['PD11', '5:17']], check: () => { const r = solve({ pins: { PD9: 1, PD10: 1, PD11: 1 } }); return partsT('rgb').some(p => [0, 1, 2].every(i => r.leds.get(p.ch[i])?.on && r.leds.get(p.ch[i]).withR)); }, auto: () => { ensureWire('PD9', '5:14'); ensureWire('PD10', '5:16'); ensureWire('PD11', '5:17'); } },
+      { t: 'Gökkuşağı!', d: "PROGRAM'dan 'RGB Gökkuşağı' seç ve LED'in renk değiştirmesini izle. Seri monitörde R, G, B değerlerine bak.", why: 'analogWrite(pin, 0–255) parlaklığı ayarlar. Kırmızı + yeşil = sarı, kırmızı + mavi = mor, yeşil + mavi = camgöbeği, üçü birden = beyaz. 256 × 256 × 256 ≈ 16,7 milyon renk!', check: () => prog.id === 'rgb' && seen.rgbMix && seen.rgbColors.size >= 3, auto: () => setProgram('rgb') },
+      { t: 'Neden 220Ω, neden ayrı?', d: "Bir rengin direncini sil ve ne olduğunu gör: o renk yanar ve eğitmen sana nedenini anlatır.", why: "Kural hiç değişmiyor: LED + direnç = güvenli. RGB LED aslında 3 LED olduğu için kural 3 kez uygulanır. Bunu deneyip hata kartını okumak isteğe bağlı; İLERİ ile geçebilirsin.", next: true },
+    ] },
+  { name: 'DC motor ve transistör', learned: ['Motor bir pinden fazla akım çeker', 'NPN transistör: küçük baz akımı → büyük akımı açar', 'Bacaklar: E → GND, B → 220Ω → pin, C → yük', 'PWM ile motor hızı'],
+    steps: [
+      { t: 'Motoru pine bağlama!', d: "DC motor, LED'den yüzlerce kat fazla akım çeker. Bu yüzden onu asla doğrudan bir pine bağlamıyoruz.", why: "Bir pin en fazla 20–40 mA verir. Küçük bir oyuncak motoru bile 100–250 mA çeker, ilk kalkışta daha fazla. Çözüm: transistör. Transistör, pinden gelen küçük bir akımla büyük akımı açıp kapatan elektronik bir anahtardır.", next: true },
+      { t: 'Transistörü tak', d: "TRANSİSTÖR aracını seç (N tuşu) ve b19 deliğine dokun. 3 bacağı b19, b20 ve b21'e yerleşir.", why: 'Bu bir 2N2222 NPN transistör. Düz yüzü sana bakarken bacaklar soldan: E (emiter), B (baz), C (kollektör). Baza akım gelince C ile E arası iletken olur.', g: { type: 'npn', row: '1', c: 18 }, check: () => partsT('npn').length > 0, auto: () => ensurePart('npn', '1', 18) },
+      { t: 'Emiter → GND', d: 'KABLO ile a19 deliğinden GND pinine bağlan.', why: 'NPN transistörde akım C\'den girer, E\'den çıkar. E her zaman GND tarafına bağlanır.', gw: [['0:18', 'PGND']], check: () => partsT('npn').some(t => same(t.legs[0], 'PGND')), auto: () => ensureWire('0:18', 'PGND') },
+      { t: 'Baz direnci', d: "DİRENÇ aracını seç (3) ve c16 deliğine dokun (c16 → c20). Direncin sağ ucu bazın sütununa gelir.", why: 'Baz dirençsiz bağlanırsa baz-emiter arası kısa devre gibi davranır ve hem transistör hem pin yanabilir. 220Ω burada da koruyucumuz.', g: { type: 'res', row: '2', c: 15 }, check: () => parts.some(p => p.type === 'res' && partsT('npn').some(t => same(p.a, t.legs[1]) || same(p.b, t.legs[1]))), auto: () => ensurePart('res', '2', 15) },
+      { t: 'Direnç → D9', d: 'KABLO ile D9~ pininden a16 deliğine bağlan.', why: "D9 bir PWM pini. Böylece motoru sadece açıp kapatmakla kalmayıp hızını da ayarlayabileceğiz.", gw: [['PD9', '0:15']], check: () => { const r = solve({ pins: { PD9: 1 } }); return partsT('npn').some(t => r.tinfo.get(t)?.gate > 0 && !r.tinfo.get(t).noBaseR); }, auto: () => ensureWire('PD9', '0:15') },
+      { t: 'Motoru tak', d: "DC MOTOR aracını seç (M tuşu) ve d23 deliğine dokun. Bacakları d23 (+, kırmızı) ve d25'e (−, siyah) yerleşir.", why: 'DC motorun içinde mıknatıslar ve bir bobin var. Akım bobinden geçince manyetik alan oluşur ve mil döner. Uçları ters bağlarsan ters yöne döner.', g: { type: 'motor', row: '3', c: 22 }, check: () => partsT('motor').length > 0, auto: () => ensurePart('motor', '3', 22) },
+      { t: 'Motor + → 5V', d: 'KABLO ile 5V pininden a23 deliğine bağlan.', why: "Motor gücünü pinden değil, doğrudan 5V'tan alıyor. Pin sadece transistörü kontrol edecek.", gw: [['P5V', '0:22']], check: () => partsT('motor').some(m => same(m.a, 'P5V')), auto: () => ensureWire('P5V', '0:22') },
+      { t: 'Motor − → C', d: 'KABLO ile a25 deliğinden a21 deliğine (transistörün C bacağı) bağlan.', why: 'Artık yol tamam: 5V → motor → C → (transistör açıksa) E → GND. Transistör, motorun GND tarafında bir anahtar gibi duruyor. Buna low-side switch (alt taraf anahtarlama) denir.', gw: [['0:24', '0:20']], check: () => partsT('motor').some(m => partsT('npn').some(t => same(m.b, t.legs[2]))), auto: () => ensureWire('0:24', '0:20') },
+      { t: 'Hızı ayarla', d: "PROGRAM'dan 'Motor Hız (PWM)' seç. Motor yavaşça hızlanıp yavaşlayacak. Seri monitörde PWM değerini izle.", why: 'analogWrite(9, 0–255): 0 = dur, 255 = tam hız. İstersen Ders 7\'deki gibi bir potu A0\'a bağla; program o zaman hızı düğmeden okur.', check: () => prog.id === 'motor' && seen.motorT && seen.motorMax > 0.8 && seen.motorSlow, auto: () => setProgram('motor') },
+      { t: 'Gerçek hayatta', d: 'Fanlar, robot tekerlekleri, pompalar ve drone pervaneleri böyle sürülür.', why: "Gerçek devrede motora ters paralel bir diyot (1N4007) da eklenir: motor durunca bobin ters bir gerilim darbesi üretir, diyot bunu güvenle söndürür. İki yöne döndürmek için L298N ya da TB6612 gibi bir motor sürücü (H köprüsü) kullanılır.", next: true },
+    ] },
+];
+let progress = []; try { progress = JSON.parse(localStorage.getItem('atolye-ders') || '[]'); } catch (e) {}
+const coach = { mode: 'menu', L: 0, S: 0, stepDone: false, doneT: 0, hint: null };
+let seen = {};
+function resetSeen() { seen = { pressLit: false, toggles: 0, lastLit: false, buzz: false, servoTravel: 0, potServo: 0, dMin: 1e9, dMax: 0, parkBuzz: false, lcdText: false, tempMax: 0, rgbColors: new Set(), rgbMix: false, motorMax: 0, motorT: false, motorSlow: false }; }
+let ctxNow = {}, tempAuto = 0;
+resetSeen();
+
+const COACH_W = 0.6, COACH_H = 0.72;
+const coachTex = canvasTex(1000, 1200, () => {});
+const coachG = new THREE.Group(); coachG.position.set(0.92, 1.45, -0.28); coachG.lookAt(0, 1.45, 0.3); scene.add(coachG);
+coachG.add(new THREE.Mesh(new THREE.PlaneGeometry(COACH_W, COACH_H), new THREE.MeshBasicMaterial({ map: coachTex, transparent: true })));
+const menuBtns = LESSONS.map((L, i) => {
+  const b = uiButton(`${i + 1} · ${L.name}`, 0x134e4a, () => startLesson(i), 0.54, 0.034);
+  b.position.set(0, COACH_H / 2 - 0.165 - i * 0.0385, 0.01); coachG.add(b); return b;
+});
+const freeBtn = uiButton('SERBEST MOD · GÖREVLER', 0x5b21b6, () => setMode('tasks'), 0.54, 0.042);
+freeBtn.position.set(0, COACH_H / 2 - 0.165 - LESSONS.length * 0.0385 - 0.008, 0.01); coachG.add(freeBtn);
+const rowY1 = -COACH_H / 2 - 0.045, rowY2 = -COACH_H / 2 - 0.108;
+const backStepBtn = uiButton('◀ GERİ', 0x334155, () => prevStep(), 0.17, 0.055); backStepBtn.position.set(-0.205, rowY1, 0); coachG.add(backStepBtn);
+const showBtn = uiButton('BANA GÖSTER', 0xb45309, () => showMe(), 0.22, 0.055); showBtn.position.set(0, rowY1, 0); coachG.add(showBtn);
+const nextBtn = uiButton('İLERİ ▶', 0x0f766e, () => nextStep(), 0.17, 0.055); nextBtn.position.set(0.205, rowY1, 0); coachG.add(nextBtn);
+const nextLessonBtn = uiButton('SONRAKİ DERS ▶', 0x0f766e, () => startLesson(coach.L + 1), 0.4, 0.055); nextLessonBtn.position.set(0, rowY1, 0); coachG.add(nextLessonBtn);
+const menuBtn = uiButton('≡ DERSLER', 0x334155, () => setMode('menu'), 0.17, 0.055); menuBtn.position.set(-0.205, rowY2, 0); coachG.add(menuBtn);
+const sesBtn = uiButton('SES: AÇIK', 0x6d28d9, () => toggleTTS(), 0.22, 0.055); sesBtn.position.set(0, rowY2, 0); coachG.add(sesBtn); sesBtnRef = sesBtn;
+const checkBtn = uiButton('KONTROL ET', 0x15803d, () => showDiagnosis(), 0.17, 0.055); checkBtn.position.set(0.205, rowY2, 0); coachG.add(checkBtn);
+
+function setMode(m) {
+  coach.mode = m; if (m !== 'lesson') { updateGuides(null); bot.stepTargets = []; bot.targets = []; }
+  layoutCoach(); drawCoach();
+  if (m === 'menu') botSay('Bir ders seç!', 'Merhaba, ben Volt! Sağdaki panelden bir ders seç, birlikte öğrenelim.');
+  if (m === 'tasks') botSay('Serbest mod!', 'Serbest moddasın. Görevleri istediğin sırayla yapabilirsin. Takılırsan kontrol et düğmesine bas.');
+}
+function layoutCoach() {
+  const m = coach.mode;
+  menuBtns.forEach((b, i) => { b.visible = m === 'menu'; b.setText(`${i + 1} · ${LESSONS[i].name}${progress.includes(i) ? '  ✓' : ''}`); });
+  freeBtn.visible = m === 'menu';
+  [backStepBtn, showBtn, nextBtn].forEach(b => b.visible = m === 'lesson');
+  nextLessonBtn.visible = m === 'done' && coach.L + 1 < LESSONS.length;
+  menuBtn.visible = m !== 'menu';
+  if (m === 'lesson') {
+    const st = LESSONS[coach.L].steps[coach.S];
+    showBtn.visible = !!st.auto; backStepBtn.visible = coach.S > 0;
+    nextBtn.setText(st.next ? (coach.S + 1 < LESSONS[coach.L].steps.length ? 'İLERİ ▶' : 'BİTİR ✓') : 'ATLA ▶');
+  }
+}
+function drawCoach() {
+  const g = coachTex.canvas.getContext('2d'), W = 1000, H = 1200;
+  g.clearRect(0, 0, W, H);
+  g.fillStyle = 'rgba(10,25,30,.95)'; rr(g, 0, 0, W, H, 44); g.fill();
+  g.strokeStyle = 'rgba(94,234,212,.45)'; g.lineWidth = 4; rr(g, 2, 2, W - 4, H - 4, 44); g.stroke();
+  if (coach.mode === 'menu') {
+    g.fillStyle = '#5eead4'; g.font = 'bold 72px system-ui'; g.fillText('EĞİTMEN', 50, 100);
+    g.fillStyle = '#94a3b8'; g.font = '30px system-ui'; g.textAlign = 'right'; g.fillText(`${progress.length}/${LESSONS.length} ders tamam`, W - 50, 98); g.textAlign = 'left';
+    g.fillStyle = '#e2e8f0'; g.font = '31px system-ui';
+    wrap(g, "Sıfırdan elektronik öğren. Dersler sırayla ilerler; takılırsan BANA GÖSTER'e bas. Hata yaparsan eğitmen nedenini anlatır.", 50, 160, 900, 40);
+  } else if (coach.mode === 'lesson') {
+    const L = LESSONS[coach.L], st = L.steps[coach.S], n = L.steps.length;
+    g.fillStyle = '#5eead4'; g.font = 'bold 34px system-ui'; g.fillText(`DERS ${coach.L + 1}/${LESSONS.length} · ${L.name}`, 50, 76);
+    g.fillStyle = '#94a3b8'; g.font = '28px system-ui'; g.textAlign = 'right'; g.fillText(`Adım ${coach.S + 1}/${n}`, W - 50, 76); g.textAlign = 'left';
+    const bw = 900 / n;
+    for (let i = 0; i < n; i++) { g.fillStyle = i < coach.S || (i === coach.S && coach.stepDone) ? '#2dd4bf' : i === coach.S ? '#f8fafc' : '#334155'; rr(g, 50 + i * bw, 100, bw - 8, 12, 6); g.fill(); }
+    const stLine = coach.stepDone ? { text: '✓ Harika! Sonraki adıma geçiliyor…', color: '#bbf7d0', box: 'rgba(34,197,94,.18)' }
+      : st.next ? { text: 'Okuduktan sonra İLERİ ▶ düğmesine bas.', color: '#94a3b8' }
+      : coach.hint ? { text: '! ' + coach.hint, color: '#fed7aa', box: 'rgba(249,115,22,.18)' }
+      : { text: "Bekleniyor… Takıldıysan BANA GÖSTER'e bas, eğitmen bu adımı senin için yapsın.", color: '#94a3b8' };
+    layoutBlocks(g, [
+      { text: st.t, size: 56, bold: true, color: '#f8fafc', gap: 40 },
+      { text: st.d, size: 37, color: '#e2e8f0', gap: 22 },
+      { text: 'NEDEN?', size: 28, bold: true, color: '#fbbf24', gap: 34 },
+      { text: st.why, size: 32, color: '#fde68a', box: 'rgba(251,191,36,.10)', gap: 8 },
+      { ...stLine, size: 30, bold: true, gap: 34 },
+    ], 50, 120, 900, 1170);
+  } else if (coach.mode === 'done') {
+    const L = LESSONS[coach.L];
+    g.fillStyle = '#fde68a'; g.font = 'bold 80px system-ui'; g.fillText('TEBRİKLER!', 50, 130);
+    layoutBlocks(g, [
+      { text: `Ders ${coach.L + 1} tamamlandı: ${L.name}`, size: 40, bold: true, color: '#5eead4', gap: 30 },
+      { text: 'Bu derste öğrendiklerin:', size: 32, bold: true, color: '#94a3b8', gap: 40 },
+      ...L.learned.map(t => ({ text: '✓ ' + t, size: 34, color: '#e2e8f0', gap: 18 })),
+      { text: coach.L + 1 < LESSONS.length ? `Sıradaki: Ders ${coach.L + 2} · ${LESSONS[coach.L + 1].name}` : "Tüm dersleri bitirdin! Artık SERBEST MOD'da kendi devrelerini kurabilirsin.", size: 32, color: '#fde68a', gap: 50 },
+    ], 50, 150, 900, 1170);
+  } else if (coach.mode === 'tasks') {
+    g.fillStyle = '#c4b5fd'; g.font = 'bold 52px system-ui'; g.fillText('SERBEST MOD', 50, 90);
+    g.fillStyle = '#94a3b8'; g.font = '30px system-ui'; g.fillText(`Görevler: ${done.filter(Boolean).length} / ${TASKS.length} tamamlandı`, 50, 140);
+    TASKS.forEach((k, i) => {
+      const y = 165 + i * 85;
+      g.fillStyle = done[i] ? 'rgba(34,197,94,.18)' : 'rgba(255,255,255,.05)'; rr(g, 40, y, 920, 77, 18); g.fill();
+      g.fillStyle = done[i] ? '#22c55e' : '#475569'; g.beginPath(); g.arc(90, y + 38, 24, 0, 7); g.fill();
+      g.fillStyle = '#fff'; g.font = 'bold 28px system-ui'; g.textAlign = 'center'; g.fillText(done[i] ? '✓' : String(i + 1), 90, y + 48); g.textAlign = 'left';
+      g.fillStyle = done[i] ? '#bbf7d0' : '#f1f5f9'; g.font = 'bold 31px system-ui'; g.fillText(k.t, 135, y + 34);
+      g.fillStyle = '#cbd5e1'; g.font = '24px system-ui'; g.fillText(k.d, 135, y + 64);
+    });
+  }
+  coachTex.needsUpdate = true;
+}
+
+// Rehber görselleri: parlayan delikler, hayalet parça, hayalet kablo
+const guideRings = Array.from({ length: 16 }, () => {
+  const m = new THREE.Mesh(new THREE.RingGeometry(0.0075, 0.0115, 24), new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide, depthTest: false, transparent: true }));
+  m.rotation.x = -Math.PI / 2; m.renderOrder = 11; m.visible = false; scene.add(m); return m;
+});
+const guideGhosts = {};
+for (const t of Object.keys(TYPES)) { guideGhosts[t] = buildPart(t, true); guideGhosts[t].visible = false; BB.add(guideGhosts[t]); }
+const guideWires = [0, 1, 2, 3].map(() => { const m = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.45, depthWrite: false })); m.visible = false; scene.add(m); return m; });
+function updateGuides(st) {
+  guideRings.forEach(r => r.visible = false); Object.values(guideGhosts).forEach(g => g.visible = false); guideWires.forEach(w => w.visible = false);
+  if (!st || coach.stepDone) return;
+  const ids = [...(st.hl || [])];
+  if (st.g) { const gg = guideGhosts[st.g.type]; gg.position.copy(holeLocal(st.g.row, st.g.c)); gg.visible = true; ids.push(...holesFor(st.g.type, st.g.row, st.g.c)); }
+  (st.gw || []).forEach(([a, b], i) => { const w = guideWires[i]; w.geometry.dispose(); w.geometry = wireGeo(endWorld(a), endWorld(b), 0.0032); w.visible = true; ids.push(a, b); });
+  [...new Set(ids)].slice(0, guideRings.length).forEach((id, i) => { const r = guideRings[i]; r.position.copy(endWorld(id)).add(new V3(0, id.startsWith('P') ? 0.004 : 0.002, 0)); r.scale.setScalar(id.startsWith('P') ? 1.5 : 1); r.visible = true; });
+}
+function startLesson(i) {
+  if (i < 0 || i >= LESSONS.length) return;
+  clearAll(true); setProgram('off'); setTool('hand');
+  coach.L = i; coach.S = 0; coach.mode = 'lesson'; obstacleT = 0.3;
+  LESSONS[i].prefill?.();
+  enterStep(); setStatus(`Ders ${i + 1}: ${LESSONS[i].name} başladı`, 3);
+}
+function enterStep() {
+  coach.stepDone = false; coach.hint = null; resetSeen();
+  const st = LESSONS[coach.L].steps[coach.S];
+  updateGuides(st); layoutCoach(); drawCoach();
+  bot.stepTargets = stepTargets(st); bot.targets = bot.stepTargets; bot.tIdx = 0; bot.tSwitch = 1.6; bot.demo = null;
+  botSay(st.t, st.t + '. ' + st.d);
+}
+function stepTargets(st) {
+  const out = [];
+  if (st.g) out.push(BB.localToWorld(holeLocal(st.g.row, st.g.c).add(new V3(TYPES[st.g.type].span * P / 2, 0.02, 0))));
+  (st.gw || []).forEach(([a, b]) => out.push(endWorld(a), endWorld(b)));
+  if (st.hl) { const k = Math.max(1, Math.ceil(st.hl.length / 5)); st.hl.filter((_, i) => i % k === 0).forEach(id => out.push(endWorld(id))); }
+  if (!out.length) {
+    const d = st.d, last = type => () => { const p = partsT(type).at(-1); return p ? partPos(p) : null; };
+    if (/PROGRAM/.test(d)) out.push(progBtn.getWorldPosition(new V3()));
+    if (/ENGEL/.test(d)) out.push(() => obstacle.visible ? obstacle.getWorldPosition(new V3()) : null);
+    if (/butona basılı/.test(d)) out.push(last('btn'));
+    if (/potun düğmesi/.test(d)) out.push(last('pot'));
+    if (/sensörü basılı/.test(d)) out.push(last('temp'));
+    if (/ekran|kareler/i.test(d) && !/PROGRAM/.test(d)) out.push(last('lcd'));
+    if (/L LED/.test(d)) out.push(onboardL.getWorldPosition(new V3()));
+  }
+  return out;
+}
+function repeatInstruction() {
+  if (coach.mode === 'lesson') { const st = LESSONS[coach.L].steps[coach.S]; botSay(st.t, `${st.t}. ${st.d} Neden? ${st.why}`); }
+  else if (coach.mode === 'menu') botSay('Bir ders seç!', 'Merhaba, ben Volt! Sağdaki panelden bir ders seç, birlikte öğrenelim.');
+  else botSay('Hadi devam!', 'Bir sorun olursa kontrol et düğmesine bas, devreni birlikte inceleyelim.');
+}
+function nextStep() {
+  if (coach.mode !== 'lesson') return;
+  if (coach.S + 1 < LESSONS[coach.L].steps.length) { coach.S++; enterStep(); }
+  else finishLesson();
+}
+function prevStep() { if (coach.mode === 'lesson' && coach.S > 0) { coach.S--; enterStep(); } }
+function finishLesson() {
+  if (!progress.includes(coach.L)) progress.push(coach.L);
+  try { localStorage.setItem('atolye-ders', JSON.stringify(progress)); } catch (e) {}
+  updateGuides(null); coach.mode = 'done'; layoutCoach(); drawCoach();
+  chord([523, 659, 784, 1046, 1318]); burst(coachG.position.clone(), [0x22c55e, 0xfde68a, 0x5eead4, 0xf472b6], 60);
+  bot.stepTargets = []; bot.targets = []; botMood('happy', 3.5); botSay('Tebrikler!', `Tebrikler! ${LESSONS[coach.L].name} dersini bitirdin. Harika iş çıkardın!`);
+}
+function showMe() {
+  const st = coach.mode === 'lesson' && LESSONS[coach.L].steps[coach.S];
+  if (st && st.next && !st.auto) { nextStep(); return; }
+  if (!st?.auto || bot.demo) return;
+  const L = coach.L, S = coach.S;
+  botSay('İzle, göstereyim!');
+  bot.demo = { t: 0.9, fn: () => {
+    if (coach.mode !== 'lesson' || coach.L !== L || coach.S !== S) return;
+    const pb = new Set(parts), wb = new Set(wires);
+    st.auto(); NET = buildNets();
+    const from = BB.worldToLocal(bot.tipWorld());
+    parts.filter(p => !pb.has(p)).forEach(p => { p.fly = { t: 0, from: from.clone() }; p.group.position.copy(from); });
+    wires.filter(w => !wb.has(w)).forEach(w => { [w.a, w.b].forEach(id => burst(endWorld(id), [0x5eead4, 0xfde68a], 10, 0.5)); });
+    setStatus('VOLT gösterdi: ' + st.t, 4);
+  } };
+}
+
+// Serbest mod görevleri
+const TASKS = [
+  { t: "LED'i yak", d: '5V → direnç → LED → GND' },
+  { t: 'Butonla kontrol et', d: 'Butona basınca yanan bir LED' },
+  { t: 'Yanıp sönen LED', d: "D13'e bağla, 'Yanıp Sön' programını seç" },
+  { t: 'İki LED birden', d: 'İki LED aynı anda sağlıklı yansın' },
+  { t: "Buzzer'ı öttür", d: "Buzzer + bacağı artıya, − bacağı GND'ye" },
+  { t: 'Parlaklık ayarı', d: 'Potansiyometreyle LED parlaklığını değiştir' },
+  { t: "Servo'yu döndür", d: 'Servo: GND, 5V, sinyal → D9 + servo programı' },
+  { t: 'Mesafe ölç', d: 'Ultrasonik sensörle engelin mesafesini ölç' },
+  { t: "LCD'ye yazdır", d: 'LCD: GND, VCC, SDA → A4, SCL → A5 + LCD programı' },
+  { t: 'Sıcaklığı ölç', d: "LM35 → A1, 'Termometre' programı" },
+  { t: 'Renk karıştır', d: "RGB LED, her renge 220Ω, D9/D10/D11 + 'RGB Gökkuşağı'" },
+  { t: 'Motoru döndür', d: "DC motor + NPN transistör, baz D9'a 220Ω ile" },
+];
+const done = TASKS.map(() => false);
+const total = { servo: 0, dMin: 1e9, dMax: 0, lcd: false, temp: false, rgb: false, motor: false };
+const lessonActive = () => coach.mode === 'lesson';
+function completeTask(i) {
+  if (done[i]) return; done[i] = true; if (coach.mode === 'tasks') drawCoach();
+  chord([523, 659, 784, 1046]); haptic(0.8, 120);
+  burst(BB.localToWorld(new V3(0, 0.12, 0)), [0x22c55e, 0xfde68a, 0x5eead4, 0xf472b6], 50);
+  if (coach.mode !== 'lesson') setStatus(`Görev tamam: ${TASKS[i].t}!`, 5);
+}
+
+// =====================================================================
+//  ETKİLEŞİM
+// =====================================================================
+function pick(ray) { raycaster.ray.copy(ray); return raycaster.intersectObjects(targets.filter(isShown), false)[0] || null; }
+function endpointFromHit(h) {
+  if (!h) return null;
+  if (h.object.userData.kind === 'pin') return h.object.userData.pin;
+  if (h.object.userData.kind === 'board') { const hole = holeFromPoint(h.point); return hole ? hole.id : null; }
+  return null;
+}
+const held = new Map(); // kaynak → { kind, p }
+function grabbable(h) {
+  if (!h) return false;
+  const k = h.object.userData.kind;
+  if (k === 'obstacle') return true;
+  return tool === 'hand' && k === 'part' && ['btn', 'pot', 'temp'].includes(h.object.userData.part.type);
+}
+function onDown(src, h) {
+  if (!h) return;
+  const k = h.object.userData.kind;
+  if (k === 'ui') { h.object.userData.onClick(); return; }
+  if (k === 'obstacle') { held.set(src, { kind: 'obstacle' }); blip(500, 0.03); return; }
+  if (tool === 'hand' && k === 'part') {
+    const p = h.object.userData.part;
+    if (p.type === 'btn') { p.pressed = true; held.set(src, { kind: 'btn', p }); blip(400, 0.04, 'square', 0.06); haptic(0.6, 30); return; }
+    if (p.type === 'temp') { p.held = true; held.set(src, { kind: 'temp', p }); blip(500, 0.03); return; }
+    if (p.type === 'pot') { p.turning = true; p.turnDir ??= -1; held.set(src, { kind: 'pot', p }); blip(500, 0.03, 'square', 0.04); return; }
+    setStatus(`${partName(p)}: ${HINT[p.type]}`, 4); return;
+  }
+  if (tool in TYPES) {
+    if (k !== 'board' && k !== 'part') return;
+    const hole = holeFromPoint(h.point);
+    if (!hole) return;
+    if (!canPlace(tool, hole.row, hole.c)) { setStatus(RAILS.has(hole.row) ? 'Parçalar güç raylarına değil, a–j satırlarına takılır' : 'Bu delikler dolu ya da parça tahtaya sığmıyor', 3); blip(200, 0.12, 'sawtooth', 0.05); return; }
+    placePart(tool, hole.row, hole.c); return;
+  }
+  if (tool === 'wire') {
+    const id = endpointFromHit(h);
+    if (!id) return;
+    if (!id.startsWith('P') && occ.has(id)) { setStatus('Bu delik dolu: aynı sütundaki boş bir deliği seç (sütun zaten bağlı)', 4); blip(200, 0.12, 'sawtooth', 0.05); return; }
+    if (!wireStart) { wireStart = id; setStatus(`Başlangıç: ${lbl(id)}. Şimdi bitiş noktasını seç`, 6); blip(760, 0.05); return; }
+    if (id === wireStart) return;
+    addWire(wireStart, id); setStatus(`Kablo: ${lbl(wireStart)} → ${lbl(id)}`, 3); wireStart = null; previewWire.visible = false; return;
+  }
+  if (tool === 'del') {
+    if (k === 'part') { removePart(h.object.userData.part); blip(300, 0.1, 'sawtooth', 0.06); }
+    else if (k === 'wire') { removeWire(h.object.userData.wire); blip(300, 0.1, 'sawtooth', 0.06); }
+    return;
+  }
+  if (tool === 'flip' && k === 'part') flipPart(h.object.userData.part);
+}
+function onUp(src) {
+  const v = held.get(src); if (!v) return;
+  if (v.kind === 'btn') v.p.pressed = false;
+  if (v.kind === 'pot') v.p.turning = false;
+  if (v.kind === 'temp') v.p.held = false;
+  held.delete(src); dirty = true;
+}
+function cancel() { if (wireStart) { wireStart = null; previewWire.visible = false; setStatus('Kablo iptal edildi', 2); } }
+
+// ---------- VR kontrolcüleri ----------
+const ctrlFactory = new XRControllerModelFactory();
+const controllers = [0, 1].map(i => {
+  const c = renderer.xr.getController(i);
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new V3(), new V3(0, 0, -1)]), new THREE.LineBasicMaterial({ color: 0x5eead4, transparent: true, opacity: 0.8 }));
+  line.scale.z = 3; c.add(line); c.userData.line = line;
+  c.addEventListener('connected', e => { c.userData.input = e.data; });
+  c.addEventListener('disconnected', () => { c.userData.input = null; });
+  c.addEventListener('selectstart', () => { lastInput = c.userData.input; audio(); onDown(c, pick(rayOf(c))); });
+  c.addEventListener('selectend', () => onUp(c));
+  c.addEventListener('squeezestart', cancel);
+  rig.add(c);
+  const grip = renderer.xr.getControllerGrip(i); grip.add(ctrlFactory.createControllerModel(grip)); rig.add(grip);
+  return c;
+});
+function rayOf(c) {
+  tmpM.identity().extractRotation(c.matrixWorld);
+  const r = new THREE.Ray(); r.origin.setFromMatrixPosition(c.matrixWorld); r.direction.set(0, 0, -1).applyMatrix4(tmpM);
+  return r;
+}
+renderer.xr.addEventListener('sessionend', () => { camera.position.set(0, 1.6, 0); });
+
+// ---------- Masaüstü ----------
+let dragging = false, moved = 0, downHit = null;
+const mouse = new THREE.Vector2(-9, -9);
+const setMouse = e => mouse.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+const mouseRay = () => { raycaster.setFromCamera(mouse, camera); return raycaster.ray.clone(); };
+const el = renderer.domElement;
+el.addEventListener('pointerdown', e => {
+  setMouse(e); audio(); dragging = true; moved = 0; lastInput = null;
+  downHit = pick(mouseRay());
+  if (grabbable(downHit)) { onDown('mouse', downHit); downHit = null; dragging = false; }
+});
+addEventListener('pointerup', () => {
+  if (dragging && moved < 6 && downHit) onDown('mouse', pick(mouseRay()));
+  onUp('mouse'); dragging = false; downHit = null;
+});
+el.addEventListener('pointermove', e => {
+  setMouse(e);
+  if (dragging) { moved += Math.abs(e.movementX) + Math.abs(e.movementY); if (moved > 6) { yaw -= e.movementX * 0.004; pitch = THREE.MathUtils.clamp(pitch - e.movementY * 0.004, -1.4, 1.2); } }
+});
+const keys = {};
+addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'Escape') cancel();
+  const km = { 1: 'hand', 2: 'ledR', 3: 'ledG', 4: 'res', 5: 'btn', 6: 'buz', 7: 'pot', 8: 'servo', 9: 'sonar', 0: 'wire', l: 'lcd', t: 'temp', g: 'rgb', m: 'motor', n: 'npn' }[e.key.toLowerCase()];
+  if (km) setTool(km);
+  if (e.code === 'KeyR') setTool('flip');
+  if (e.code === 'Delete' || e.code === 'Backspace') setTool('del');
+  if (e.code === 'KeyX') clearAll();
+});
+addEventListener('keyup', e => keys[e.code] = false);
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+setTimeout(() => document.getElementById('help').open = false, 9000);
+
+// =====================================================================
+//  ANA DÖNGÜ
+// =====================================================================
+const clock = new THREE.Clock();
+let hovered = new Set(), turnLock = false, codeKey = '', serialT = 0, taskT = 0, coachT = 0, shortBeep = 0, lastShort = false, litNow = 0, servoIdle = 0, sonarIdle = 0;
+const prevLit = new Map(), revT = new Map();
+setTool('hand'); setMode('menu'); updateSesBtn();
+
+// Işının bir doğruya en yakın noktası (engeli sürüklemek için)
+function rayToAxisT(ray, O, D) {
+  const w0 = O.clone().sub(ray.origin), b = D.dot(ray.direction), d = D.dot(w0), e = ray.direction.dot(w0);
+  const den = 1 - b * b; if (den < 1e-4) return null;
+  return (b * e - d) / den;
+}
+
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+  const xr = renderer.xr.isPresenting;
+  if (!xr) {
+    camera.rotation.set(pitch, yaw, 0);
+    const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+    if (f || s) { rig.position.x += (-Math.sin(yaw) * f + Math.cos(yaw) * s) * dt * 1.2; rig.position.z += (-Math.cos(yaw) * f - Math.sin(yaw) * s) * dt * 1.2; }
+  } else {
+    let ax = 0; controllers.forEach(c => { const a = c.userData.input?.gamepad?.axes; if (a && Math.abs(a[2]) > Math.abs(ax)) ax = a[2]; });
+    if (Math.abs(ax) > 0.7 && !turnLock) { rig.rotation.y -= Math.sign(ax) * Math.PI / 6; turnLock = true; }
+    if (Math.abs(ax) < 0.3) turnLock = false;
+  }
+  rig.updateMatrixWorld(true);
+  NET = buildNets();
+
+  // ---- Potansiyometre çevirme (elle ya da eğitmen gösterimi)
+  if (potAuto > 0) { potAuto -= dt; const p = partsT('pot').at(-1); if (p) { p.pos = 0.5 + 0.45 * Math.sin((3 - potAuto) * 2.4); p.moved = true; } }
+  for (const p of partsT('pot')) {
+    if (p.turning) {
+      p.pos += p.turnDir * dt * 0.35; p.moved = true;
+      if (p.pos >= 1) { p.pos = 1; p.turnDir = -1; haptic(0.5, 20); } else if (p.pos <= 0) { p.pos = 0; p.turnDir = 1; haptic(0.5, 20); }
+      setStatus(`Potansiyometre %${Math.round((1 - p.pos) * 100)} · sol–orta ${(p.pos * 10).toFixed(1)}kΩ · orta–sağ ${((1 - p.pos) * 10).toFixed(1)}kΩ`, 1.5);
+      if (Math.floor(p.pos * 20) !== p.lastTick) { p.lastTick = Math.floor(p.pos * 20); blip(300 + p.pos * 600, 0.015, 'square', 0.03); haptic(0.15, 8); }
+    }
+    p.group.userData.vis.knob.rotation.y = (p.pos - 0.5) * Math.PI * 1.5;
+  }
+
+  // ---- Ultrasonik: engel ve mesafe
+  const sonar = partsT('sonar')[0];
+  let distCm = null, sonarOk = false;
+  if (sonar) {
+    const O = sonarEye(sonar);
+    for (const [src, v] of held) if (v.kind === 'obstacle') { const tt = rayToAxisT(src === 'mouse' ? mouseRay() : rayOf(src), O, SONAR_DIR); if (tt != null) obstacleT = THREE.MathUtils.clamp(tt, 0.02, 0.48); }
+    if (obstacleAuto > 0) { obstacleAuto -= dt; obstacleT = 0.25 + 0.2 * Math.sin((3 - obstacleAuto) * 2.2); }
+    obstacle.visible = true; obstacle.position.copy(O).addScaledVector(SONAR_DIR, obstacleT); obstacle.position.y += 0.01;
+    let T = obstacleT + 0.01;
+    if (xr) for (const c of controllers) {
+      if (!c.userData.input) continue;
+      const v = c.getWorldPosition(new V3()).sub(O), along = v.dot(SONAR_DIR), lat = v.clone().addScaledVector(SONAR_DIR, -along).length();
+      if (along > 0.01 && lat < 0.05 + along * 0.3) T = Math.min(T, along);
+    }
+    const w = sonarWiring(sonar); sonarOk = w.vcc && w.trig && w.echo && w.gnd && !w.rev;
+    if (sonarOk) distCm = cmOf(T);
+    const measuring = sonarOk && prog.sonar;
+    sonarRings.forEach((r, i) => {
+      r.visible = !!measuring;
+      if (measuring) { const ph = (t * 1.6 + i / 3) % 1; r.position.copy(O).addScaledVector(SONAR_DIR, ph * T); r.scale.setScalar(0.6 + ph * 1.6); r.material.opacity = 0.8 * (1 - ph); }
+    });
+    if (w.rev) revPowerCard(sonar);
+  } else { obstacle.visible = false; sonarRings.forEach(r => r.visible = false); }
+
+  // ---- Program
+  const a1 = readA1(), lcdP = partsT('lcd')[0], lw = lcdP && lcdWiring(lcdP);
+  const ctx = { t, pt: (performance.now() - progStart) / 1000, a0: readA0(), a1, tempC: a1 == null ? null : a1 * 500 / 1023, dist: distCm, lcdOk: !!(lw && lw.vcc && lw.gnd && lw.sda && lw.scl && !lw.rev) };
+  ctxNow = ctx;
+  ctx.d13 = !!prog.d13?.(ctx);
+  ctx.pins = { ...(prog.pins?.(ctx) || {}) }; if (prog.d13) ctx.pins.PD13 = ctx.d13 ? 1 : 0;
+  ctx.servoTarget = prog.servo ? THREE.MathUtils.clamp(prog.servo(ctx), 0, 180) : null;
+  onboardL.material.emissiveIntensity = ctx.d13 ? 2.5 : 0;
+  serialT -= dt;
+  if (serialT <= 0) { serialT = 0.2; const s = prog.serial(ctx); const k = prog.id + '|' + s; if (k !== codeKey) { codeKey = k; drawCode(s); } }
+
+  // ---- Devre
+  const res = solve({ pins: ctx.pins }), resRev = solve({ pins: { PD13: 1, PD9: 1, PD10: 1, PD11: 1 }, pressAll: true });
+  let litCount = 0, buzzOn = 0, buzzVol = 0, motorOn = 0;
+  for (const p of [...parts]) {
+    const v = p.group.userData.vis;
+    if (p.fly) {
+      p.fly.t += dt / 0.7; const e = Math.min(1, p.fly.t), kk = e * e * (3 - 2 * e);
+      const to = holeLocal(p.row, p.flipped ? p.c + p.span : p.c);
+      p.group.position.lerpVectors(p.fly.from, to, kk); p.group.position.y += Math.sin(Math.PI * e) * 0.12;
+      if (e >= 1) { p.group.position.copy(to); delete p.fly; blip(880, 0.05, 'square', 0.06); }
+    }
+    if (p.type === 'btn') { v.capB.position.y = p.pressed ? 0.0145 : 0.0185; continue; }
+    if (p.type === 'temp') {
+      const w = tempWiring(p), heat = p.held || (tempAuto > 0 && p === partsT('temp').at(-1));
+      const goal = w.rev ? 95 : heat ? 36 : 22;
+      p.temp += (goal - p.temp) * Math.min(1, dt * (goal > p.temp ? (w.rev ? 0.12 : 0.3) : 0.1));
+      v.bodyM.emissiveIntensity = Math.max(0, (p.temp - 32) / 60) * 1.6;
+      if (w.rev) { revPowerCard(p); if (p.temp > 55 && Math.random() < dt * 4) smoke(partPos(p), 2); }
+      if (p.held) setStatus(`Parmağınla ısıtıyorsun: ${p.temp.toFixed(1)} °C`, 0.5);
+      continue;
+    }
+    if (p.type === 'lcd') {
+      const w = lcdWiring(p);
+      const state = (!w.vcc || !w.gnd || w.rev) ? 'off' : (w.sda && w.scl && prog.lcd) ? 'text' : 'blocks';
+      drawLcd(v, state, state === 'text' ? prog.lcd(ctx) : []);
+      if (state === 'text') { seen.lcdText = true; total.lcd = true; }
+      if (w.rev) revPowerCard(p);
+      continue;
+    }
+    if (p.type === 'pot' || p.type === 'sonar' || p.type === 'res') continue;
+    if (p.type === 'npn') { const ti = res.tinfo.get(p); if (ti?.noBaseR) baseCard(p); continue; }
+    if (p.type === 'rgb') {
+      const col = [0, 0, 0];
+      [0, 1, 2].forEach(i => {
+        const c = res.leds.get(p.ch[i]);
+        if (c?.on && !c.withR && !p.chBurnt[i]) {
+          p.chBurnt[i] = true; smoke(partPos(p), 14); blip(120, 0.25, 'sawtooth', 0.12); haptic(1, 200);
+          setStatus(`Pof! RGB LED'in ${RGBN[i]} rengi yandı.`, 6); burnCard(p, c.R, RGBN[i]); dirty = true; return;
+        }
+        if (c?.on && !p.chBurnt[i]) col[i] = c.bright;
+      });
+      const m = Math.max(...col);
+      if (m > 0.02) {
+        const cc = new THREE.Color(col[0], col[1], col[2]); v.bm.emissive.copy(cc); v.bm.emissiveIntensity = 1.6;
+        v.glow.visible = true; v.glow.material.color.copy(cc).multiplyScalar(1 / m); v.glow.material.opacity = 0.85 * m; v.glow.scale.setScalar(0.05 + 0.06 * m);
+        litCount++; seen.rgbColors.add(col.map(x => x > 0.5 ? 1 : 0).join('')); if (col.filter(x => x > 0.05).length >= 2) seen.rgbMix = true; total.rgb = true;
+      } else { v.bm.emissiveIntensity = 0; v.glow.visible = false; }
+      if (p.chBurnt.some(Boolean)) v.bm.color.set(0x6b6b6b);
+      continue;
+    }
+    if (p.type === 'motor') {
+      const f = res.leds.get(p.mf), b = res.leds.get(p.mb), c = f?.on ? f : b?.on ? b : null;
+      let goal = 0;
+      if (c) {
+        if (c.pin && !c.viaT) { motorPinCard(p); goal = 0.15 * c.level; }
+        else if (c.R >= 50) { if (!lessonActive()) motorResCard(p, c.R); goal = 0; }
+        else goal = c.level * (c === b ? -1 : 1);
+      }
+      p.speed += (goal - p.speed) * Math.min(1, dt * 2.5);
+      v.rotor.rotation.x += p.speed * dt * 40;
+      if (Math.abs(p.speed) > 0.05) { motorOn = Math.max(motorOn, Math.abs(p.speed)); seen.motorMax = Math.max(seen.motorMax, Math.abs(p.speed)); if (c?.viaT) seen.motorT = true; if (Math.abs(p.speed) < 0.6) seen.motorSlow = true; total.motor = true; }
+      continue;
+    }
+    if (p.type === 'servo') {
+      const w = servoWiring(p);
+      if (w.rev) revPowerCard(p);
+      if (w.gnd && w.vcc && w.sig && !w.rev && ctx.servoTarget != null) {
+        const step = THREE.MathUtils.clamp(ctx.servoTarget - p.angle, -300 * dt, 300 * dt);
+        p.angle += step; total.servo += Math.abs(step); seen.servoTravel += Math.abs(step); if (prog.id === 'potservo') seen.potServo += Math.abs(step);
+        if (Math.abs(step) > 0.5 && Math.floor(t * 30) % 3 === 0) blip(140 + Math.random() * 40, 0.03, 'sawtooth', 0.015);
+      }
+      v.hornG.rotation.y = (p.angle - 90) * Math.PI / 180;
+      continue;
+    }
+    const st = res.leds.get(p) || { on: false };
+    if (p.type === 'buz') {
+      if (st.on) { buzzOn++; buzzVol = Math.max(buzzVol, Math.min(1, 300 / (st.R + 300))); }
+      v.waves.visible = !!st.on; v.body.position.y = st.on ? Math.sin(t * 120) * 0.0006 : 0;
+      if (st.on) v.waves.scale.setScalar(1 + (t * 2 % 1) * 0.5);
+    } else {
+      if (st.on && !st.withR && !p.burnt) {
+        p.burnt = true; v.bm.color.set(0x2a2a2a); v.bm.emissiveIntensity = 0; v.glow.visible = false;
+        smoke(p.group.localToWorld(new V3(p.span * P / 2, 0.05, 0)), 18); blip(120, 0.25, 'sawtooth', 0.12); haptic(1, 200);
+        setStatus('Pof! LED yandı. Eğitmen kartını oku.', 6); burnCard(p, st.R);
+        dirty = true; continue;
+      }
+      const on = st.on && !p.burnt && st.bright > 0.02;
+      v.bm.emissiveIntensity = on ? 0.05 + 2.2 * st.bright : 0.05; v.glow.visible = on;
+      if (on) { litCount++; v.glow.material.opacity = (0.75 + Math.sin(t * 30) * 0.05) * st.bright; v.glow.scale.setScalar(0.04 + 0.05 * st.bright); }
+      if (on && !prevLit.get(p)) blip(1200, 0.05, 'sine', 0.05);
+      prevLit.set(p, on);
+    }
+    // ters takılı parça: bir süre öyle kalırsa eğitmen açıklasın
+    if (!p.burnt && !st.on && (st.reversed || resRev.leds.get(p)?.reversed)) { revT.set(p, (revT.get(p) || 0) + dt); if (revT.get(p) > 1.2) reversedCard(p); }
+    else revT.delete(p);
+  }
+  litNow = litCount;
+  setBuzz(buzzOn ? buzzVol : 0); setMotorHum(motorOn);
+  if (parts.some(p => p.pressed) && litCount > 0) seen.pressLit = true;
+  if ((litCount > 0) !== seen.lastLit) { seen.lastLit = litCount > 0; seen.toggles++; }
+  if (buzzOn) seen.buzz = true;
+  if (distCm != null && prog.sonar) { seen.dMin = Math.min(seen.dMin, distCm); seen.dMax = Math.max(seen.dMax, distCm); total.dMin = Math.min(total.dMin, distCm); total.dMax = Math.max(total.dMax, distCm); }
+  if (prog.id === 'park' && buzzOn && distCm != null && distCm < 40) seen.parkBuzz = true;
+  if (tempAuto > 0) tempAuto -= dt;
+  if (prog.id === 'temp' && ctx.tempC != null) { seen.tempMax = Math.max(seen.tempMax, ctx.tempC); total.temp = true; }
+  const lcdProblem = prog.lcd && partsT('lcd').find(p => { const w = lcdWiring(p); return w.vcc && w.gnd && !(w.sda && w.scl); });
+  bot.lcdIdle = lcdProblem ? (bot.lcdIdle || 0) + dt : 0; if (bot.lcdIdle > 2.5 && coach.mode !== 'lesson') lcdCard(lcdProblem);
+  const tempProblem = prog.id === 'temp' && partsT('temp').find(p => { const w = tempWiring(p); return !(w.vcc && w.out && w.gnd) && !w.rev; });
+  bot.tempIdle = tempProblem ? (bot.tempIdle || 0) + dt : 0; if (bot.tempIdle > 2.5 && coach.mode !== 'lesson') tempCard(tempProblem);
+  // modül çalışmıyorsa açıkla (ders dışında; derste eğitmen zaten yönlendiriyor)
+  const servoProblem = prog.servo && partsT('servo').find(p => { const w = servoWiring(p); return !(w.gnd && w.vcc && w.sig); });
+  servoIdle = servoProblem ? servoIdle + dt : 0; if (servoIdle > 2.5 && coach.mode !== 'lesson') moduleCard(servoProblem);
+  sonarIdle = prog.sonar && sonar && !sonarOk ? sonarIdle + dt : 0; if (sonarIdle > 2.5 && coach.mode !== 'lesson') moduleCard(sonar);
+
+  // ---- Kısa devre
+  shortWarn.visible = res.short && Math.floor(t * 4) % 2 === 0;
+  pwrLed.material.emissiveIntensity = res.short ? (Math.floor(t * 8) % 2 ? 2 : 0) : 2;
+  if (res.short) { shortBeep -= dt; if (shortBeep <= 0) { blip(180, 0.15, 'square', 0.05); shortBeep = 0.5; } if (!lastShort) { setStatus("Kısa devre! 5V doğrudan GND'ye bağlı", 6); shortCard(); } }
+  lastShort = res.short;
+
+  // ---- Eğitmen
+  coachT -= dt;
+  if (coach.mode === 'lesson' && coachT <= 0) {
+    coachT = 0.25;
+    const st = LESSONS[coach.L].steps[coach.S];
+    if (!coach.stepDone && !st.next) {
+      if (st.check()) {
+        coach.stepDone = true; coach.doneT = 1.6; chord([660, 880, 1100]); haptic(0.6, 80); updateGuides(null); drawCoach();
+        bot.stepTargets = []; bot.targets = []; botMood('happy', 1.4); const pr = ['Harika!', 'Süper!', 'Aynen böyle!', 'Çok iyi!', 'Bravo!'][Math.floor(Math.random() * 5)]; botSay(pr);
+      }
+      else { const h = st.hint?.() ?? null; if (h !== coach.hint) { coach.hint = h; drawCoach(); } }
+    }
+  }
+  if (coach.mode === 'lesson' && coach.stepDone) { coach.doneT -= dt; if (coach.doneT <= 0) nextStep(); }
+  const pulse = 0.55 + 0.45 * Math.sin(t * 6);
+  guideRings.forEach(r => { if (r.visible) r.material.opacity = pulse; });
+  Object.values(guideGhosts).forEach(g => { if (g.visible) g.traverse(o => { if (o.material?.transparent) o.material.opacity = 0.2 + 0.35 * pulse; }); });
+  guideWires.forEach(w => { if (w.visible) w.material.opacity = 0.2 + 0.4 * pulse; });
+
+  // ---- Görevler
+  taskT -= dt;
+  if (dirty || taskT <= 0) {
+    taskT = 0.4;
+    if (!done[0] && litCount >= 1) completeTask(0);
+    if (!done[3] && litCount >= 2) completeTask(3);
+    if (!done[4] && buzzOn) completeTask(4);
+    if (!done[1] && partsT('btn').length) {
+      const a = solve({ d13v: false, pressAll: true }), b = solve({ d13v: false, pressAll: false });
+      if ([...a.leds].some(([p, s]) => p.type?.startsWith('led') && s.on && s.withR && !b.leds.get(p)?.on)) completeTask(1);
+    }
+    if (!done[2] && prog.id === 'blink') {
+      const a = solve({ d13v: true }), b = solve({ d13v: false });
+      if ([...a.leds].some(([p, s]) => p.type?.startsWith('led') && s.on && s.withR && !b.leds.get(p)?.on)) completeTask(2);
+    }
+    if (!done[5] && litCount >= 1 && partsT('pot').some(p => p.moved && potLedVaries(p))) completeTask(5);
+    if (!done[6] && total.servo > 90) completeTask(6);
+    if (!done[7] && total.dMax - total.dMin > 30) completeTask(7);
+    if (!done[8] && total.lcd) completeTask(8);
+    if (!done[9] && total.temp) completeTask(9);
+    if (!done[10] && total.rgb) completeTask(10);
+    if (!done[11] && total.motor && seen.motorT) completeTask(11);
+    dirty = false;
+  }
+  statusT -= dt;
+
+  // ---- Işın: üzerine gelme, hayalet parça, kablo önizlemesi
+  const rays = xr ? controllers.filter(c => c.userData.input).map(c => [c, rayOf(c)]) : (mouse.x > -2 ? [['mouse', mouseRay()]] : []);
+  const now = new Set(); let boardHit = null;
+  for (const [src, ray] of rays) {
+    const h = pick(ray);
+    if (src !== 'mouse') src.userData.line.scale.z = h ? h.distance : 3;
+    if (!h) continue;
+    now.add(h.object);
+    if (!boardHit && ['board', 'pin', 'part'].includes(h.object.userData.kind)) boardHit = h;
+  }
+  hovered.forEach(o => { if (!now.has(o)) o.userData.onHover?.(false); });
+  now.forEach(o => { if (!hovered.has(o)) o.userData.onHover?.(true); });
+  hovered = now;
+  Object.values(ghosts).forEach(g => g.visible = false);
+  holeMark.visible = false;
+  if (boardHit) {
+    const k = boardHit.object.userData.kind;
+    if (tool in TYPES && k !== 'pin') {
+      const hole = holeFromPoint(boardHit.point);
+      if (hole) {
+        const g = ghosts[tool]; g.visible = true; g.position.copy(holeLocal(hole.row, hole.c));
+        const ok = canPlace(tool, hole.row, hole.c);
+        g.traverse(o => { if (o.material?.isMeshBasicMaterial) o.material.opacity = ok ? 0.5 : 0.15; });
+      }
+    }
+    if (tool === 'wire') {
+      const id = endpointFromHit(boardHit);
+      if (id) {
+        const p = endWorld(id); holeMark.position.copy(p).add(new V3(0, 0.002, 0)); holeMark.visible = true;
+        if (wireStart) { previewWire.geometry.dispose(); previewWire.geometry = wireGeo(endWorld(wireStart), p, 0.0025); previewWire.visible = true; }
+      }
+    }
+  }
+  el.style.cursor = now.size ? 'pointer' : (dragging && moved > 6 ? 'grabbing' : 'grab');
+
+  updateBot(dt, t);
+  updateParticles(dt);
+  renderer.render(scene, camera);
+});
+
+window.dbg = { rig, camera, look: (y, p) => { yaw = y; pitch = p; }, placePart, addWire, removeWire, removePart, setTool, setProgram, parts, wires, solve, done,
+  startLesson, nextStep, showMe, setMode, coach, LESSONS, bot, botG, readA1, get ctx() { return ctxNow; }, diagnose, showDiagnosis, card, get seen() { return seen; }, get obstacleT() { return obstacleT; }, set obstacleT(v) { obstacleT = v; } };
+</script>
+</body>
+</html>

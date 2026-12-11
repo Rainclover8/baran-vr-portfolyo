@@ -1,0 +1,31 @@
+# Baran Çiçek · VR Portfolyo + VR Elektronik Atölyesi
+
+Meta Quest için WebXR ile hazırlanmış iki sayfalık bir proje. Kurulum gerektirmez; tarayıcıda açılır.
+
+**Canlı:** https://baran-vr-portfolyo.vercel.app · **Atölye:** https://baran-vr-portfolyo.vercel.app/atolye
+
+## VR Portfolyo (`index.html`)
+- Odam ve düzenli L masam: iki monitör, 3D yazıcı, havya istasyonu, neon tabela
+- Masada çalışan avatarım (dokununca döner, el sallar, konuşur)
+- Duvarlarda 8 proje çerçevesi, hakkımda portresi ve yetenek panosu
+- Küçük monitör VR Elektronik Atölyesi'ne açılan bir kapı
+
+## VR Elektronik Atölyesi (`atolye/index.html`)
+- Breadboard + geliştirme kartı, gerçek zamanlı devre çözücü (direnç, polarite, kısa devre, PWM, transistör)
+- Parçalar: LED, direnç, buton, buzzer, potansiyometre, servo, HC-SR04, 16x2 I2C LCD, LM35, RGB LED, DC motor, NPN transistör
+- 12 derslik sıfırdan eğitim, robot eğitmen **VOLT** (lazerle gösterir, Türkçe konuşur)
+- Hata doktoru: LED neden yandı, ne yapmalı, tek tıkla düzelt
+- Serbest mod: 12 görev
+
+## Kontroller
+- **Quest:** ENTER VR · tetik = seç · sol çubuk = yürü · sağ çubuk = dön
+- **Bilgisayar:** sürükle = bak · WASD = yürü · tıkla = seç
+
+## Teknoloji
+Tek dosyalık HTML + [Three.js](https://threejs.org) 0.170 (WebXR), derleme adımı yok. Vercel'de statik olarak yayınlanır.
+
+## Yerelde çalıştırma
+```bash
+python3 -m http.server 8123
+```
+Sonra http://localhost:8123 adresini aç. (Quest'te VR için HTTPS gerekir.)

@@ -1,0 +1,4 @@
+{
+  "rewrites": [{ "source": "/atolye/", "destination": "/atolye/index.html" }],
+  "headers": [{ "source": "/(.*)", "headers": [{ "key": "Permissions-Policy", "value": "xr-spatial-tracking=(self)" }] }]
+}

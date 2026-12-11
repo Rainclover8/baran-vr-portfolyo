@@ -1,0 +1,1176 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Baran Çiçek · VR Portfolyo</title>
+<meta name="description" content="Baran Çiçek'in VR portfolyosu: Meta Quest ile odama gir, masamdaki projelerimi ve elektronik atölyemi keşfet.">
+<meta name="theme-color" content="#120d24">
+<meta property="og:title" content="Baran Çiçek · VR Portfolyo">
+<meta property="og:description" content="WebXR ile hazırlanmış sanal oda: projeler, yetenekler ve VR elektronik atölyesi.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A5%BD%3C/text%3E%3C/svg%3E">
+<style>
+  body { margin: 0; overflow: hidden; background: #000; font-family: system-ui, sans-serif; }
+  #help { position: fixed; left: 12px; top: 12px; color: #fff; background: rgba(10,8,25,.65);
+          padding: 10px 14px; border-radius: 10px; font-size: 13px; line-height: 1.5; max-width: 340px;
+          border: 1px solid rgba(160,120,255,.4); }
+  #linkbox { position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 20; background: #120d24; color: #e2e8f0; border: 2px solid #a78bfa; border-radius: 16px; padding: 22px 26px; font: 16px system-ui; display: flex; flex-direction: column; gap: 14px; align-items: center; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+  #linkbox a { color: #fff; background: linear-gradient(90deg,#7c3aed,#db2777); padding: 12px 22px; border-radius: 10px; font-weight: 700; text-decoration: none; font-size: 18px; }
+  #linkbox button { background: none; border: 1px solid #475569; color: #94a3b8; border-radius: 8px; padding: 6px 14px; cursor: pointer; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="help"><b>Baran Çiçek · VR Portfolyo</b><br>
+Quest: <b>ENTER VR</b> · tetik = seç · sol çubuk = yürü · sağ çubuk = dön<br>
+Bilgisayar: sürükle = bak · WASD = yürü · tıkla = seç</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { VRButton } from 'three/addons/webxr/VRButton.js';
+import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
+
+// =====================================================================
+//  VERİ — portfolyo sitesindeki (portolio-vc) içerikten
+// =====================================================================
+const ME = {
+  name: 'Baran Çiçek',
+  role: 'Full Stack Developer · Bilgisayarlı Görü & Yapay Zekâ · Gömülü Sistemler',
+  location: 'Hendek, Sakarya · SUBÜ Dijital Dönüşüm Elektroniği',
+  bio: "Sakarya Uygulamalı Bilimler Üniversitesi'nde Dijital Dönüşüm Elektroniği okuyan bir Full Stack geliştirici ve gömülü sistemler üreticisiyim. Görüntü işleme tabanlı karar destek sistemleri, otonom araçlar ve Edge AI prototipleri geliştiriyorum. Flinx AI'da yaklaşık iki yıl yapay zekâ destekli bir finans platformunun frontend tarafında çalıştım. TEKNOFEST ve TÜBİTAK projelerinde teknik sorumluluk alıyor, SUBÜ-HYDRA öğrenci teknoloji takımlarını koordine ediyorum.",
+  links: 'github.com/Rainclover8 · linkedin.com/in/cicekbaran',
+  url: 'https://github.com/Rainclover8',
+};
+const SKILLS = [
+  ['Frontend & Mobil', 'React · Next.js · TypeScript · Tailwind', '#fde68a'],
+  ['Backend', 'Python · Django · Node.js · Supabase', '#bbf7d0'],
+  ['Yapay Zekâ & Görü', 'PyTorch · OpenCV · YOLO · MediaPipe · Edge AI · LLM', '#c7d2fe'],
+  ['Gömülü & IoT', 'Arduino · ESP32 · Pico W · Deneyap · LiDAR', '#fecaca'],
+  ['Tasarım & Üretim', 'Fusion 360 · KiCad · Shapr3D · FDM / SLA', '#fbcfe8'],
+  ['Araçlar', 'Git · VS Code · Arduino IDE · Photoshop', '#a5f3fc'],
+];
+const PROJECTS = [
+  { title: 'CanÖzü — LLM Destekli Otonom Akıllı Sera', short: 'CanÖzü Akıllı Sera', icon: '🌱', cat: 'hardware',
+    context: 'TEKNOFEST Tarım Teknolojileri', period: '2026', role: 'Gömülü sistem & yazılım geliştirme',
+    desc: 'Seradaki sıcaklık, nem ve toprak verilerini sensör düğümleriyle toplayıp IoT altyapısı üzerinden işleyen otonom sera. Karar katmanına büyük dil modelleri entegre edildi: sistem sulama ve havalandırma kararlarını yalnızca tetiklemiyor, nedenini üreticiye anlaşılır bir dille açıklıyor.',
+    highlights: ['Deneyap Kart ile sensör/aktüatör kontrolü', 'IoT ile gerçek zamanlı veri toplama', 'LLM ile açıklanabilir otonom karar'],
+    tags: ['Deneyap Kart', 'IoT', 'LLM', 'Sensör Füzyonu'] },
+  { title: 'Romanya Robot Savaşları — RoboChallenge', short: 'Robot Savaşları', icon: '🤖', cat: 'hardware', img: 'assets/robochallenge.jpg',
+    context: 'Uluslararası yarışma · Bükreş', period: '2026', role: 'Robot mekaniği, donanım montajı ve kontrol',
+    desc: "Bükreş'te düzenlenen uluslararası RoboChallenge robot savaşlarında takımımızla Türkiye'yi temsil ettik. Robotun mekanik yapısı, donanım montajı ve kontrol sistemlerinin entegrasyonunda aktif rol aldım; yüksek baskı altında sahada arıza tespiti ve hızlı onarım yaptım.",
+    highlights: ['Uluslararası arenada takım halinde yarışma', 'Robot mekaniği ve donanım montajı', 'Kontrol entegrasyonu ve saha içi onarım'],
+    tags: ['Robotik', 'Motor Sürücüleri', 'Mekanik', 'Kontrol'], url: 'https://robochallenge.ro' },
+  { title: 'Flinx AI — Yapay Zekâ Destekli Finansal Analiz', short: 'Flinx AI', icon: '📈', cat: 'software',
+    context: 'Flinx AI · Tam zamanlı (Hibrit)', period: 'Tem 2024 — Nis 2026', role: 'Full Stack Developer (Frontend)',
+    desc: 'Fiyat hareketlerini ve finansal metrikleri yapay zekâyla analiz edip yatırımcılara görselleştirilmiş içgörüler sunan platformun arayüzünü React ekosisteminde geliştirdim: veri yoğun ekranlar, dinamik grafik bileşenleri ve kullanıcı akışları.',
+    highlights: ['Veri yoğun analiz ekranları ve dinamik grafikler', 'Backend ve ML ekipleriyle uçtan uca geliştirme', 'Ücretsiz deneme sürümüyle yayına alma'],
+    tags: ['React', 'TypeScript', 'Python', 'Veri Görselleştirme'], url: 'https://flinxai.com' },
+  { title: 'Ekran Yorgunluğu ve Postür Analizi', short: 'Postür Analizi', icon: '🧍', cat: 'ai',
+    context: 'TEKNOFEST 2026 · Bağımlılıkla Mücadele', period: '2026', role: 'Bilgisayarlı görü & dashboard',
+    desc: 'Kamera görüntüsünü bilgisayarlı görü modelleriyle işleyerek kullanıcının duruşunu ve yorgunluk belirtilerini analiz eden sistem. Veriler, zaman içindeki eğilimlerle birlikte bir gösterge panelinde sunuluyor.',
+    highlights: ['Gerçek zamanlı postür ve yorgunluk analizi', 'Karar destek odaklı veri paneli', 'Ölçülebilir geri bildirim'],
+    tags: ['OpenCV', 'MediaPipe', 'Python', 'Dashboard'] },
+  { title: 'TanıTart — Edge AI Ürün Tanıma Terazisi', short: 'TanıTart', icon: '⚖️', cat: 'ai',
+    context: 'Ar-Ge prototipi', period: '2026', role: 'Donanım entegrasyonu & model dağıtımı',
+    desc: 'Kamerayla aldığı görüntüyü doğrudan cihaz üzerinde çalışan bir modelle sınıflandırıp yük hücresinden gelen ağırlıkla eşleştiren akıllı terazi. Buluta ihtiyaç duymadan çalışması gecikmeyi azaltıyor ve veri gizliliğini koruyor.',
+    highlights: ['Uç cihazda görüntü sınıflandırma', 'Kamera + yük hücresi veri füzyonu', 'Bulut bağımsız, düşük gecikme'],
+    tags: ['Edge AI', 'PyTorch', 'Yük Hücresi', 'Gömülü'] },
+  { title: 'Otonom Kara Aracı', short: 'Otonom Kara Aracı', icon: '🚗', cat: 'hardware',
+    context: 'Staj', period: '2026', role: 'Gömülü sistem & telemetri arayüzü',
+    desc: 'ESP32, motor sürücüleri ve LiDAR sensörünü bir araya getirerek çevresini algılayıp hareket edebilen kara aracı prototipi. Aracı izlemek ve uzaktan yönlendirmek için web tabanlı telemetri ve kontrol arayüzü geliştirdim.',
+    highlights: ['LiDAR ile çevre algılama', 'ESP32 ile hareket kontrolü', 'Web telemetri ve uzaktan kontrol'],
+    tags: ['ESP32', 'LiDAR', 'Motor Sürücüleri', 'Web Telemetri'] },
+  { title: 'Kampüs Ağaçları QR Dijital Envanter', short: 'Kampüs QR Envanter', icon: '🌳', cat: 'software', img: 'assets/kampus-qr.jpg',
+    context: 'SUBÜ Hendek MYO', period: '2026', role: 'Full stack geliştirme & üretim',
+    desc: 'Kampüsteki ağaç ve bitkiler için dijital envanter. Her ağacın önündeki QR plaka, o bitkinin bilgilerini sunan Next.js uygulamasına yönlendiriyor. Plakalar 3D yazıcıyla tasarlanıp üretildi.',
+    highlights: ['Mobil uyumlu Next.js uygulaması', '3D baskı dayanıklı QR plakalar', 'Dijital-fiziksel köprü'],
+    tags: ['Next.js', 'TypeScript', '3D Baskı', 'QR'] },
+  { title: 'BMO — Konuşan Tanıtım Robotu', short: 'BMO Robot', icon: 'BMO', cat: 'ai', bmo: true,
+    context: 'SUBÜ Hendek MYO · Kariyer günleri', period: '2026', role: 'Tasarım, yazılım & donanım',
+    desc: 'Kariyer günlerinde okulu tanıtan, ziyaretçilerle sesli sohbet eden robot. Raspberry Pi 4, kamera ve hoparlörle çalışıyor; konuşmayı yazıya çevirip yapay zekâyla yanıt üretiyor, Türkçe sesle cevap veriyor. Ziyaretçilerle oyun oynuyor, fotoğraf çekip QR ile paylaşıyor.',
+    highlights: ['"Hey BMO" ile uyanan sesli asistan', 'Gemini + Türkçe TTS ile sohbet', 'Fotoğraf çekme ve web sitesinde paylaşım'],
+    tags: ['Raspberry Pi', 'Python', 'LLM', 'TTS'], url: 'https://bmo-hatira.vercel.app' },
+];
+const EXPERIENCE = [
+  { title: 'SUBÜ-HYDRA — Takım Kaptanı & Koordinatör', img: 'assets/hydra-atolye.jpg', cat: 'ai', context: 'SUBÜ-HYDRA Topluluğu', period: 'Devam ediyor', role: 'Takım kaptanı & koordinatör',
+    desc: 'Hendek MYO öğrenci teknoloji takımlarını yönetiyor; TÜBİTAK ve TEKNOFEST projelerinin teknik liderliğini ve yarışma süreçlerinin organizasyonunu yürütüyorum.',
+    highlights: ['Takım koordinasyonu', 'TEKNOFEST & TÜBİTAK teknik liderliği'], tags: ['Liderlik', 'Robotik', 'Ar-Ge'] },
+  { title: 'Arduino ve Yazılım Eğitimi', img: 'assets/arduino-egitimi.jpg', cat: 'hardware', context: 'Sosyal sorumluluk projesi', period: '2025', role: 'Proje yöneticisi',
+    desc: 'Maddi imkânı kısıtlı öğrencilere Arduino ve yazılım eğitimi veren sosyal sorumluluk projesini yönettim.',
+    highlights: ['Eğitim programı planlama', 'Uygulamalı Arduino atölyeleri'], tags: ['Eğitim', 'Arduino', 'Gönüllülük'] },
+];
+const CAT = {
+  hardware: { a: '#f97316', b: '#431407', name: 'DONANIM' },
+  ai:       { a: '#a855f7', b: '#1e0b3b', name: 'YAPAY ZEKÂ' },
+  software: { a: '#06b6d4', b: '#082f49', name: 'YAZILIM' },
+};
+
+// =====================================================================
+//  TEMEL KURULUM
+// =====================================================================
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.xr.enabled = true;
+renderer.xr.setReferenceSpaceType('local-floor');
+document.body.appendChild(renderer.domElement);
+document.body.appendChild(VRButton.createButton(renderer));
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0d0b1a);
+const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.03, 100);
+camera.position.set(0, 1.6, 0);
+camera.rotation.order = 'YXZ';
+const rig = new THREE.Group();
+rig.add(camera);
+rig.position.set(0.7, 0, 1.0);
+rig.rotation.y = 0.88;
+scene.add(rig);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a7a66, 1.0));
+const ceilLight = new THREE.PointLight(0xfff1dc, 1.4, 0, 0);
+ceilLight.position.set(0, 2.5, 0);
+scene.add(ceilLight);
+const ledLight = new THREE.PointLight(0xff8a3d, 2.5, 1.8, 1);
+ledLight.position.set(-2.35, 1.05, -0.9);
+scene.add(ledLight);
+
+const V3 = THREE.Vector3;
+const raycaster = new THREE.Raycaster();
+const tmpM = new THREE.Matrix4();
+let yaw = 0, pitch = 0;
+const W = 2.5, H = 2.7; // oda yarı genişliği, yüksekliği
+
+// ---------- Ses ----------
+let actx = null;
+function blip(freq = 660, dur = 0.08, type = 'sine', vol = 0.12) {
+  try {
+    actx ??= new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + dur);
+    o.connect(g).connect(actx.destination);
+    o.start(); o.stop(actx.currentTime + dur);
+  } catch (e) {}
+}
+let lastInput = null;
+function haptic(s = 0.5, ms = 40) { try { lastInput?.gamepad?.hapticActuators?.[0]?.pulse(s, ms); } catch (e) {} }
+
+// ---------- Yardımcılar ----------
+const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...o });
+function box(w, h, d, m, x = 0, y = 0, z = 0, parent) {
+  const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+  b.position.set(x, y, z); (parent || scene).add(b); return b;
+}
+function canvasTex(w, h, draw) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  t.canvas = c; return t;
+}
+const images = {};
+function loadImg(src) {
+  return images[src] ??= new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+}
+function drawCover(g, img, x, y, w, h) {
+  const s = Math.max(w / img.width, h / img.height);
+  const sw = w / s, sh = h / s;
+  g.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, x, y, w, h);
+}
+function wrap(g, text, x, y, maxW, lh, maxLines = 99) {
+  const words = String(text).split(' '); let line = '', n = 0;
+  for (let i = 0; i < words.length; i++) {
+    const test = line ? line + ' ' + words[i] : words[i];
+    if (g.measureText(test).width > maxW && line) {
+      if (++n >= maxLines) { g.fillText(line + '…', x, y); return y + lh; }
+      g.fillText(line, x, y); y += lh; line = words[i];
+    } else line = test;
+  }
+  if (line) { g.fillText(line, x, y); y += lh; }
+  return y;
+}
+function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
+function chips(g, tags, x, y, maxW, font = 24, bg = 'rgba(255,255,255,.15)', fg = '#fff') {
+  g.font = `600 ${font}px system-ui`; let cx = x;
+  tags.forEach(t => {
+    const w = g.measureText(t).width + font * 1.1;
+    if (cx + w > x + maxW) { cx = x; y += font * 1.8; }
+    g.fillStyle = bg; rr(g, cx, y, w, font * 1.5, font * 0.75); g.fill();
+    g.fillStyle = fg; g.fillText(t, cx + font * 0.55, y + font * 1.08);
+    cx += w + 10;
+  });
+  return y + font * 1.8;
+}
+
+function drawText(c, text, { font = 56, color = '#fff', bg = 'rgba(12,10,30,0.85)', radius = 40 } = {}) {
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, c.width, c.height);
+  if (bg) { g.fillStyle = bg; rr(g, 4, 4, c.width - 8, c.height - 8, radius); g.fill(); }
+  g.fillStyle = color; g.font = `bold ${font}px system-ui, sans-serif`;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  const lines = String(text).split('\n'), lh = font * 1.2;
+  const y0 = c.height / 2 - (lines.length - 1) * lh / 2;
+  lines.forEach((l, i) => g.fillText(l, c.width / 2, y0 + i * lh));
+  g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+}
+function textTexture(text, opts) {
+  const c = document.createElement('canvas'); c.width = opts.w || 1024; c.height = opts.h || 256;
+  drawText(c, text, opts);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  let last = text;
+  return { c, tex, setText: (t) => { if (t === last) return; last = t; drawText(c, t, opts); tex.needsUpdate = true; } };
+}
+function label(text, width = 1, opts = {}) {
+  const { c, tex, setText } = textTexture(text, opts);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  s.scale.set(width, width * c.height / c.width, 1); s.setText = setText; return s;
+}
+function planeLabel(text, width = 1, opts = {}) {
+  const { c, tex, setText } = textTexture(text, opts);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(width, width * c.height / c.width),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+  m.setText = setText; return m;
+}
+
+// ---------- Etkileşim ----------
+const interactives = [];
+function makeInteractive(obj, onSelect, onHover) {
+  obj.userData.onSelect = onSelect; obj.userData.onHover = onHover; interactives.push(obj);
+}
+function isShown(o) { while (o) { if (!o.visible) return false; o = o.parent; } return true; }
+function button(text, color, onSelect, w = 0.5, overlay = false) {
+  const g = new THREE.Group();
+  const m = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.3 });
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 0.13, 0.03), m);
+  const t = planeLabel(text, w * 0.95, { bg: null, font: 110 });
+  t.position.z = 0.017;
+  if (overlay) [m, t.material].forEach(x => { x.depthTest = false; });
+  if (overlay) { mesh.renderOrder = 1000; t.renderOrder = 1001; }
+  g.add(mesh, t); g.setText = t.setText;
+  makeInteractive(mesh, () => { blip(520); onSelect(); },
+    on => { m.emissiveIntensity = on ? 0.9 : 0.3; mesh.scale.setScalar(on ? 1.06 : 1); });
+  return g;
+}
+
+// =====================================================================
+//  ODA
+// =====================================================================
+const floorTex = canvasTex(1024, 1024, (g, w, h) => {
+  const rows = 8, rh = h / rows;
+  for (let r = 0; r < rows; r++) {
+    let x = -Math.random() * 400;
+    while (x < w) {
+      const len = 300 + Math.random() * 350;
+      const l = 68 + Math.random() * 10;
+      g.fillStyle = `hsl(32, 35%, ${l}%)`; g.fillRect(x, r * rh, len, rh);
+      g.strokeStyle = 'rgba(90,60,30,.10)'; g.lineWidth = 2;
+      for (let k = 0; k < 6; k++) { g.beginPath(); const yy = r * rh + Math.random() * rh; g.moveTo(x, yy); g.bezierCurveTo(x + len * .3, yy + 6, x + len * .6, yy - 6, x + len, yy); g.stroke(); }
+      g.fillStyle = 'rgba(70,45,20,.35)'; g.fillRect(x, r * rh, 3, rh);
+      x += len;
+    }
+    g.fillStyle = 'rgba(70,45,20,.35)'; g.fillRect(0, r * rh, w, 3);
+  }
+});
+floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping; floorTex.repeat.set(2.5, 2.5);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(2 * W, 2 * W), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.6 }));
+floor.rotation.x = -Math.PI / 2; scene.add(floor);
+const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(2 * W, 2 * W), mat(0xf4f3ef));
+ceiling.rotation.x = Math.PI / 2; ceiling.position.y = H; scene.add(ceiling);
+
+const wallM = mat(0xeceae4);
+function wall(x, z, ry) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(2 * W, H), wallM);
+  m.position.set(x, H / 2, z); m.rotation.y = ry; scene.add(m);
+  const sk = box(2 * W, 0.08, 0.015, mat(0xe2ddd2), 0, 0.04, 0.008, m); sk.position.y = -H / 2 + 0.04;
+}
+wall(0, -W, 0); wall(-W, 0, Math.PI / 2); wall(W, 0, -Math.PI / 2); wall(0, W, Math.PI);
+
+// Tavan lambası
+box(0.01, 0.35, 0.01, mat(0xffffff), 0, H - 0.17, 0);
+const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 12), new THREE.MeshBasicMaterial({ color: 0xfff6e0 }));
+bulb.position.set(0, H - 0.38, 0); scene.add(bulb);
+const rosette = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.02, 32), mat(0xffffff));
+rosette.position.set(0, H - 0.01, 0); scene.add(rosette);
+
+// Pencere + gece gökyüzü + tül perde (ön duvar)
+const winX = 0.3;
+const sky = canvasTex(512, 384, (g, w, h) => {
+  const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#0b1026'); gr.addColorStop(1, '#2a2350');
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(255,255,255,${Math.random()})`; g.fillRect(Math.random() * w, Math.random() * h * .7, 2, 2); }
+  g.fillStyle = '#121225';
+  for (let x = 0; x < w; x += 40 + Math.random() * 40) { const bh = 60 + Math.random() * 120; g.fillRect(x, h - bh, 36, bh); g.fillStyle = '#f5c66b'; for (let k = 0; k < 4; k++) g.fillRect(x + 6 + Math.random() * 20, h - bh + 10 + Math.random() * (bh - 20), 5, 7); g.fillStyle = '#121225'; }
+});
+const windowGlass = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.25), new THREE.MeshBasicMaterial({ map: sky }));
+windowGlass.position.set(winX, 1.65, -W + 0.01); scene.add(windowGlass);
+const wf = mat(0xffffff);
+box(1.72, 0.06, 0.06, wf, winX, 2.3, -W + 0.03); box(1.72, 0.06, 0.06, wf, winX, 1.0, -W + 0.03);
+box(0.06, 1.3, 0.06, wf, winX - 0.83, 1.65, -W + 0.03); box(0.06, 1.3, 0.06, wf, winX + 0.83, 1.65, -W + 0.03);
+box(0.04, 1.3, 0.05, wf, winX, 1.65, -W + 0.03);
+{
+  const geo = new THREE.PlaneGeometry(1.0, 1.75, 40, 1);
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 38) * 0.025);
+  geo.computeVertexNormals();
+  const cm = new THREE.MeshStandardMaterial({ color: 0xfbfaf5, transparent: true, opacity: 0.82, side: THREE.DoubleSide, roughness: 1 });
+  [winX - 0.62, winX + 0.62].forEach(x => { const c = new THREE.Mesh(geo, cm); c.position.set(x, 1.68, -W + 0.12); scene.add(c); });
+  box(2.4, 0.03, 0.03, mat(0xdddddd), winX, 2.58, -W + 0.12);
+}
+
+// Kapı + askıdaki ceketler (arka duvar)
+{
+  const door = box(0.9, 2.05, 0.04, mat(0xf7f5ef), -1.7, 1.025, W - 0.02);
+  [[0.25, 1.45], [-0.25, 1.45], [0.25, 0.55], [-0.25, 0.55]].forEach(([x, y]) => box(0.32, 0.6, 0.01, mat(0xeeebe3), -1.7 + x, y, W - 0.045));
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 8), mat(0xc0c0c0, { metalness: 0.8, roughness: 0.3 }));
+  knob.position.set(-1.35, 1.0, W - 0.07); scene.add(knob);
+  [0x3b5272, 0x6b4a3a, 0x2f3a2f, 0xd8d8d8].forEach((c, i) => {
+    const j = box(0.2, 0.75, 0.1, mat(c), -1.95 + i * 0.17, 1.55, W - 0.1);
+    j.rotation.z = (Math.random() - 0.5) * 0.08;
+  });
+}
+
+// Yatak (sağ duvar) — kırmızı/beyaz geyikli battaniye
+{
+  const blanket = canvasTex(512, 512, (g, w, h) => {
+    g.fillStyle = '#f6f2ea'; g.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 128) {
+      g.fillStyle = '#b3202a'; g.fillRect(0, y, w, 28); g.fillRect(0, y + 100, w, 10);
+      g.fillStyle = '#8f9299';
+      for (let x = 10; x < w; x += 64) { // basit geyik silüetleri
+        g.fillRect(x, y + 55, 26, 12); g.fillRect(x + 2, y + 67, 4, 18); g.fillRect(x + 20, y + 67, 4, 18);
+        g.fillRect(x + 22, y + 42, 6, 15); g.fillRect(x + 24, y + 36, 2, 8); g.fillRect(x + 28, y + 36, 2, 8);
+      }
+      g.fillStyle = '#b3202a'; for (let x = 0; x < w; x += 16) { g.beginPath(); g.arc(x, y + 92, 4, 0, 7); g.fill(); }
+    }
+  });
+  blanket.wrapS = blanket.wrapT = THREE.RepeatWrapping; blanket.repeat.set(1, 2);
+  const bx = 2.02, bz = 1.45;
+  box(0.95, 0.3, 2.0, mat(0xf3f1ec), bx, 0.15, bz);
+  box(0.92, 0.15, 1.95, mat(0xffffff), bx, 0.37, bz);
+  box(0.97, 0.08, 1.55, new THREE.MeshStandardMaterial({ map: blanket, roughness: 1 }), bx, 0.48, bz - 0.2);
+  box(0.97, 0.06, 0.02, mat(0xb3202a), bx, 0.47, bz - 0.98);
+  const pillow = box(0.6, 0.12, 0.35, mat(0xf2a0c0), bx, 0.52, W - 0.3); pillow.rotation.x = -0.15;
+  box(0.95, 0.75, 0.06, mat(0xf6f4ef), bx, 0.55, W - 0.04);
+}
+// Şifonyer + bitki
+{
+  const dx = 2.17, dz = -0.55;
+  box(0.6, 0.95, 1.0, mat(0xb89d7e), dx, 0.475, dz);
+  for (let i = 0; i < 4; i++) {
+    box(0.01, 0.2, 0.94, mat(0xa58a6b), dx - 0.305, 0.17 + i * 0.22, dz);
+    box(0.02, 0.015, 0.2, mat(0x999999, { metalness: 0.8 }), dx - 0.315, 0.2 + i * 0.22, dz);
+  }
+  plant(dx, 0.95, dz + 0.3, 1.0);
+  const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.18, 16), mat(0xf5d90a));
+  bottle.position.set(dx - 0.05, 1.04, dz - 0.25); scene.add(bottle);
+}
+function plant(x, y, z, s = 1, parent) {
+  const g = new THREE.Group(); g.position.set(x, y, z); g.scale.setScalar(s); (parent || scene).add(g);
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.06, 0.14, 20), mat(0x2b2b2b)); pot.position.y = 0.07; g.add(pot);
+  const leafM = mat(0x2f6b3a, { side: THREE.DoubleSide });
+  for (let i = 0; i < 9; i++) {
+    const l = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), leafM);
+    l.scale.set(0.45, 1.4, 0.12);
+    const a = i / 9 * Math.PI * 2;
+    l.position.set(Math.cos(a) * 0.06, 0.24 + Math.random() * 0.08, Math.sin(a) * 0.06);
+    l.rotation.set(Math.sin(a) * 0.6, -a, Math.cos(a) * 0.6);
+    g.add(l);
+  }
+  return g;
+}
+
+// Hava temizleyici + gitar
+box(0.28, 0.55, 0.28, mat(0xfafafa), 1.85, 0.275, -1.65);
+{
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.01, 20), mat(0x222222));
+  disc.position.set(1.85, 0.555, -1.65); scene.add(disc);
+  const gt = new THREE.Group(); gt.position.set(-2.3, 0, 1.0); gt.rotation.set(0, Math.PI / 2, 0.12); scene.add(gt);
+  const cm = mat(0x16161a, { roughness: 0.5 });
+  const b1 = new THREE.Mesh(new THREE.SphereGeometry(0.2, 20, 14), cm); b1.scale.set(1, 1.15, 0.3); b1.position.y = 0.25; gt.add(b1);
+  const b2 = new THREE.Mesh(new THREE.SphereGeometry(0.15, 20, 14), cm); b2.scale.set(1, 1.1, 0.3); b2.position.y = 0.52; gt.add(b2);
+  box(0.09, 0.55, 0.06, cm, 0, 0.92, 0, gt);
+}
+
+// =====================================================================
+//  MASA (L şeklinde, düzenli)
+// =====================================================================
+const woodTex = canvasTex(512, 128, (g, w, h) => {
+  g.fillStyle = '#8a5a35'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 40; i++) { g.strokeStyle = `rgba(${50 + Math.random() * 40},30,10,.25)`; g.lineWidth = 1 + Math.random() * 2; g.beginPath(); const y = Math.random() * h; g.moveTo(0, y); g.bezierCurveTo(w * .3, y + 8, w * .7, y - 8, w, y + 3); g.stroke(); }
+});
+const deskTop = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.55 });
+const legM = mat(0x2a2d33, { metalness: 0.5, roughness: 0.4 });
+const DH = 0.75;
+// Sol duvar boyunca ana masa
+box(0.75, 0.035, 2.9, deskTop, -W + 0.375, DH, -1.05);
+[[-W + 0.05, -2.45], [-W + 0.7, -2.45], [-W + 0.05, 0.35], [-W + 0.7, 0.35]].forEach(([x, z]) => box(0.04, DH, 0.04, legM, x, DH / 2, z));
+// Ön duvar (pencere altı) çalışma tezgâhı
+box(3.3, 0.035, 0.65, deskTop, -0.1, DH, -W + 0.325);
+[[1.5, -W + 0.05], [1.5, -W + 0.6], [-0.1, -W + 0.6]].forEach(([x, z]) => box(0.04, DH, 0.04, legM, x, DH / 2, z));
+const deskG = new THREE.Group(); scene.add(deskG); // masa üstü eşyalar
+const TOP = DH + 0.0175;
+
+// Mouse pad
+const padTex = canvasTex(512, 256, (g, w, h) => {
+  const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#3b1d7a'); gr.addColorStop(0.6, '#6d28d9'); gr.addColorStop(1, '#db2777');
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+});
+const pad = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.38), new THREE.MeshStandardMaterial({ map: padTex, roughness: 0.9 }));
+pad.rotation.set(-Math.PI / 2, 0, Math.PI / 2); pad.position.set(-2.05, TOP + 0.002, -0.9); deskG.add(pad);
+
+// Klavye (pastel tuşlar)
+const keyTex = canvasTex(512, 160, (g, w, h) => {
+  g.fillStyle = '#f2f0f7'; g.fillRect(0, 0, w, h);
+  const cols = ['#ffffff', '#e9d5ff', '#bae6fd', '#fbcfe8', '#ffffff', '#ffffff'];
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 15; c++) {
+    g.fillStyle = cols[(r * 3 + c) % cols.length]; rr(g, 8 + c * 33, 8 + r * 30, 28, 25, 5); g.fill();
+    g.strokeStyle = 'rgba(0,0,0,.12)'; g.stroke();
+  }
+});
+const kb = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.025, 0.14),
+  [mat(0xe8e6ef), mat(0xe8e6ef), new THREE.MeshStandardMaterial({ map: keyTex }), mat(0xe8e6ef), mat(0xe8e6ef), mat(0xe8e6ef)]);
+kb.position.set(-1.98, TOP + 0.0125, -0.9); kb.rotation.y = Math.PI / 2; deskG.add(kb);
+const mouseM = new THREE.Mesh(new THREE.SphereGeometry(0.03, 16, 10), mat(0x222228, { roughness: 0.3 }));
+mouseM.scale.set(1, 0.5, 1.6); mouseM.position.set(-2.0, TOP + 0.012, -1.32); deskG.add(mouseM);
+
+// Monitörler
+function codeScreen() {
+  const c = document.createElement('canvas'); c.width = 1400; c.height = 600;
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const code = [
+    '# canozu/karar_motoru.py  —  TEKNOFEST Tarım',
+    'import time',
+    'from deneyap import sensorler, role',
+    'from llm import acikla',
+    '',
+    'def karar_ver(veri):',
+    '    nem = veri["toprak_nem"]',
+    '    sicaklik = veri["sicaklik"]',
+    '    if nem < 32:',
+    '        role.sulama(acik=True, sure=12)',
+    '        return acikla("Toprak kuru, sulama başladı")',
+    '    if sicaklik > 29:',
+    '        role.fan(hiz=0.8)',
+    '        return acikla("Sera ısındı, fan açıldı")',
+    '    return "Sera dengede"',
+    '',
+    'while True:',
+    '    veri = sensorler.oku()',
+    '    print(karar_ver(veri))',
+    '    time.sleep(5)',
+  ];
+  const total = code.join('\n').length;
+  const KW = /\b(import|from|def|if|return|while|True|for|in)\b/;
+  let shown = 0, lastDraw = -1;
+  function draw(n) {
+    const g = c.getContext('2d');
+    g.fillStyle = '#1b1830'; g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = '#141126'; g.fillRect(0, 0, 220, c.height); g.fillRect(0, 0, c.width, 36);
+    g.font = '18px system-ui'; g.fillStyle = '#a78bfa'; g.fillText('●  karar_motoru.py', 240, 24);
+    g.fillStyle = '#8b86a8'; ['canozu/', ' sensorler.py', ' karar_motoru.py', ' llm.py', 'portfolyo-vr/', ' index.html'].forEach((f, i) => g.fillText(f, 16, 70 + i * 28));
+    g.font = '22px Menlo, monospace';
+    let left = n, y = 66;
+    for (let i = 0; i < code.length && left >= 0; i++) {
+      const line = code[i].slice(0, left); left -= code[i].length + 1;
+      g.fillStyle = '#5c5780'; g.fillText(String(i + 1).padStart(2), 240, y);
+      let x = 290;
+      if (line.trim().startsWith('#')) { g.fillStyle = '#6b7a8f'; g.fillText(line, x, y); }
+      else line.split(/(\s+|"[^"]*"?|[()\[\]:,.=<>])/).forEach(tok => {
+        if (!tok) return;
+        g.fillStyle = KW.test(tok) && tok.match(/^\w+$/) ? '#c792ea' : tok.startsWith('"') ? '#c3e88d' : /^\d/.test(tok) ? '#f78c6c' : /[()\[\]:,.=<>]/.test(tok) ? '#89ddff' : '#e4e1f5';
+        g.fillText(tok, x, y); x += g.measureText(tok).width;
+      });
+      if (left < 0 && Math.floor(performance.now() / 400) % 2) { g.fillStyle = '#f0abfc'; g.fillRect(x + 2, y - 20, 11, 26); }
+      y += 27;
+    }
+    tex.needsUpdate = true;
+  }
+  draw(0);
+  return { tex, update(dt) { shown += dt * 22; if (shown > total + 60) shown = 0; const n = Math.min(total, shown | 0); const k = n * 2 + (Math.floor(performance.now() / 400) % 2); if (k !== lastDraw) { lastDraw = k; draw(n); } } };
+}
+function dashScreen() {
+  const c = document.createElement('canvas'); c.width = 800; c.height = 480;
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const hist = { t: [], n: [] }; let acc = 0;
+  for (let i = 0; i < 40; i++) { hist.t.push(25 + Math.sin(i / 5) * 3); hist.n.push(45 + Math.cos(i / 6) * 10); }
+  function draw() {
+    const g = c.getContext('2d');
+    g.fillStyle = '#120f22'; g.fillRect(0, 0, 800, 480);
+    g.fillStyle = '#e9e4ff'; g.font = 'bold 30px system-ui'; g.fillText('CanÖzü · Sera Paneli', 30, 50);
+    g.fillStyle = '#22c55e'; g.beginPath(); g.arc(760, 40, 9, 0, 7); g.fill();
+    const t = hist.t.at(-1), n = hist.n.at(-1);
+    [['Sıcaklık', t.toFixed(1) + '°C', '#f97316'], ['Toprak nemi', '%' + n.toFixed(0), '#38bdf8'], ['Işık', '742 lx', '#facc15']].forEach(([k, v, col], i) => {
+      g.fillStyle = '#1f1a38'; rr(g, 30 + i * 250, 80, 230, 100, 16); g.fill();
+      g.fillStyle = '#9b94c4'; g.font = '20px system-ui'; g.fillText(k, 50 + i * 250, 115);
+      g.fillStyle = col; g.font = 'bold 38px system-ui'; g.fillText(v, 50 + i * 250, 162);
+    });
+    g.fillStyle = '#1f1a38'; rr(g, 30, 200, 740, 250, 16); g.fill();
+    [[hist.t, '#f97316', 15, 35], [hist.n, '#38bdf8', 25, 70]].forEach(([arr, col, lo, hi]) => {
+      g.strokeStyle = col; g.lineWidth = 4; g.beginPath();
+      arr.forEach((v, i) => { const x = 50 + i * 18, y = 430 - (v - lo) / (hi - lo) * 200; i ? g.lineTo(x, y) : g.moveTo(x, y); });
+      g.stroke();
+    });
+    tex.needsUpdate = true;
+  }
+  draw();
+  return { tex, update(dt) { acc += dt; if (acc > 0.6) { acc = 0; hist.t.push(hist.t.at(-1) + (Math.random() - .5) * 1.2); hist.t.shift(); hist.n.push(Math.max(28, Math.min(68, hist.n.at(-1) + (Math.random() - .5) * 4))); hist.n.shift(); draw(); } } };
+}
+// Atölye ekranı: VR Elektronik Atölyesi'ne açılan kapı
+function atolyeScreen() {
+  const c = document.createElement('canvas'); c.width = 800; c.height = 480;
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  let t = 0, hover = false, lastK = -1;
+  function draw() {
+    const g = c.getContext('2d');
+    const gr = g.createLinearGradient(0, 0, 0, 480); gr.addColorStop(0, '#0b2a2e'); gr.addColorStop(1, '#071618');
+    g.fillStyle = gr; g.fillRect(0, 0, 800, 480);
+    g.fillStyle = '#5eead4'; g.font = 'bold 22px system-ui'; g.fillText('WebXR · VR UYGULAMASI', 30, 46);
+    g.fillStyle = '#f0fdfa'; g.font = 'bold 46px system-ui'; g.fillText('Elektronik Atölyesi', 30, 100);
+    // mini breadboard
+    g.fillStyle = '#f4f3ee'; rr(g, 30, 130, 470, 200, 14); g.fill();
+    g.fillStyle = '#dc2626'; g.fillRect(45, 146, 440, 3); g.fillStyle = '#2563eb'; g.fillRect(45, 313, 440, 3);
+    g.fillStyle = '#2b2b2b';
+    for (let x = 0; x < 20; x++) for (let y = 0; y < 8; y++) g.fillRect(50 + x * 22, 165 + y * 18 + (y > 3 ? 12 : 0), 7, 7);
+    // kablo + direnç + LED
+    g.strokeStyle = '#e63946'; g.lineWidth = 6; g.beginPath(); g.moveTo(10, 210); g.quadraticCurveTo(40, 150, 75, 186); g.stroke();
+    g.fillStyle = '#e6d3a3'; rr(g, 120, 178, 70, 18, 9); g.fill();
+    ['#d62828', '#d62828', '#6b3a1e', '#d4a017'].forEach((col, i) => { g.fillStyle = col; g.fillRect(132 + i * 12, 178, 6, 18); });
+    g.strokeStyle = '#aaa'; g.lineWidth = 3; g.beginPath(); g.moveTo(98, 187); g.lineTo(120, 187); g.moveTo(190, 187); g.lineTo(230, 187); g.stroke();
+    const on = Math.floor(t * 2) % 2 === 0;
+    if (on) { const rg = g.createRadialGradient(250, 180, 0, 250, 180, 70); rg.addColorStop(0, 'rgba(255,60,60,.9)'); rg.addColorStop(1, 'rgba(255,60,60,0)'); g.fillStyle = rg; g.fillRect(170, 100, 160, 160); }
+    g.fillStyle = on ? '#ff4d4d' : '#7a1d1d'; g.beginPath(); g.arc(250, 180, 18, Math.PI, 0); g.fillRect(232, 180, 36, 12); g.fill();
+    g.strokeStyle = '#111'; g.lineWidth = 6; g.beginPath(); g.moveTo(320, 260); g.quadraticCurveTo(420, 230, 470, 310); g.stroke();
+    // açıklama
+    g.fillStyle = '#cbd5e1'; g.font = '22px system-ui';
+    ['LED, direnç, buton ve', 'kablolarla devre kur.', '', '4 görev · kısa devre', 've yanık LED simülasyonu'].forEach((l, i) => g.fillText(l, 530, 160 + i * 30));
+    // buton
+    g.fillStyle = hover ? '#2dd4bf' : '#0f766e'; rr(g, 30, 365, 740, 85, 18); g.fill();
+    g.fillStyle = '#fff'; g.font = 'bold 38px system-ui'; g.textAlign = 'center';
+    g.fillText('ATÖLYEYE GİR  →', 400, 422); g.textAlign = 'left';
+    tex.needsUpdate = true;
+  }
+  draw();
+  return { tex, setHover(h) { hover = h; lastK = -1; }, update(dt) { t += dt; const k = Math.floor(t * 2); if (k !== lastK) { lastK = k; draw(); } } };
+}
+function goAtolye() {
+  blip(700);
+  const s = renderer.xr.getSession();
+  const go = () => { location.href = './atolye/index.html'; };
+  if (s) s.end().then(go, go); else go();
+}
+function monitor(w, h, screenTex, x, y, z, ry) {
+  const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; deskG.add(g);
+  box(w + 0.02, h + 0.02, 0.025, mat(0x111114, { roughness: 0.4 }), 0, 0, -0.012, g);
+  const s = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: screenTex }));
+  s.position.z = 0.002; g.add(s);
+  // LED şerit arkası
+  box(w * 0.9, 0.012, 0.01, new THREE.MeshBasicMaterial({ color: 0xff8a3d }), 0, -h / 2 + 0.02, -0.03, g);
+  box(0.04, y - TOP - h / 2 + 0.02, 0.04, legM, 0, -(y - TOP) / 2 - h / 4, -0.06, g);
+  box(0.22, 0.012, 0.16, legM, 0, -(y - TOP) + 0.006, -0.06, g);
+  return g;
+}
+const code = codeScreen(), dash = atolyeScreen();
+monitor(0.95, 0.4, code.tex, -2.3, 1.08, -0.85, Math.PI / 2);
+{
+  const m = monitor(0.56, 0.33, dash.tex, -2.18, 1.05, -1.85, 0.75);
+  const scr = m.children[1];
+  makeInteractive(scr, goAtolye, on => dash.setHover(on));
+}
+
+// Neon tabela (mor vurgu)
+{
+  const neon = canvasTex(1024, 256, (g, w, h) => {
+    g.textAlign = 'center'; g.font = 'bold 110px system-ui';
+    g.shadowColor = '#c084fc'; g.shadowBlur = 40; g.fillStyle = '#f5e8ff';
+    g.fillText('BARAN ÇİÇEK', w / 2, 125);
+    g.font = '600 44px system-ui'; g.shadowColor = '#22d3ee'; g.fillStyle = '#cffafe';
+    g.fillText('Full Stack · AI · Embedded', w / 2, 205);
+  });
+  const n = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.35), new THREE.MeshBasicMaterial({ map: neon, transparent: true }));
+  n.position.set(-W + 0.02, 1.9, -0.95); n.rotation.y = Math.PI / 2; scene.add(n);
+  const neonL = new THREE.PointLight(0xb57bff, 1.2, 1.6, 1); neonL.position.set(-2.2, 1.9, -0.95); scene.add(neonL);
+}
+
+// Masa lambası
+{
+  const g = new THREE.Group(); g.position.set(-2.35, TOP, -1.55); deskG.add(g);
+  const wm = mat(0xffffff, { roughness: 0.3 });
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.02, 24), wm); base.position.y = 0.01; g.add(base);
+  const arm = box(0.02, 0.45, 0.02, wm, 0, 0.23, 0, g);
+  const head = box(0.3, 0.025, 0.05, wm, 0.12, 0.45, 0, g);
+  head.rotation.z = -0.1;
+}
+// Masadaki fotoğraf çerçevesi + mini BMO + kupa + bitki
+{
+  const fg = new THREE.Group(); fg.position.set(-2.38, TOP, 0.05); fg.rotation.y = Math.PI / 2 - 0.3; deskG.add(fg);
+  box(0.17, 0.22, 0.015, mat(0x2a2a2a), 0, 0.11, 0, fg);
+  const ph = new THREE.Mesh(new THREE.PlaneGeometry(0.145, 0.195), new THREE.MeshBasicMaterial({ color: 0x888888 }));
+  ph.position.set(0, 0.11, 0.009); fg.add(ph);
+  fg.rotation.x = -0.12;
+  loadImg('assets/baran-kar.jpg').then(img => { if (!img) return; ph.material = new THREE.MeshBasicMaterial({ map: canvasTex(300, 400, (g, w, h) => drawCover(g, img, 0, 0, w, h)) }); });
+
+  const bmo = new THREE.Group(); bmo.position.set(-2.32, TOP, -0.25); bmo.rotation.y = Math.PI / 2; deskG.add(bmo);
+  box(0.07, 0.09, 0.045, mat(0x63c9b1), 0, 0.055, 0, bmo);
+  const fc = canvasTex(64, 48, (g) => { g.fillStyle = '#c9f7d6'; g.fillRect(0, 0, 64, 48); g.fillStyle = '#123'; g.fillRect(16, 16, 6, 6); g.fillRect(42, 16, 6, 6); g.fillRect(24, 32, 16, 3); });
+  const f = new THREE.Mesh(new THREE.PlaneGeometry(0.055, 0.04), new THREE.MeshBasicMaterial({ map: fc })); f.position.set(0, 0.065, 0.024); bmo.add(f);
+
+  const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.035, 0.1, 20), mat(0x1f2937)); mug.position.set(-2.05, TOP + 0.05, -0.35); deskG.add(mug);
+  plant(-2.35, TOP, -2.3, 0.8, deskG);
+}
+
+// Tezgâh: 3D yazıcı, organizer, Arduino matı
+let printer;
+{
+  const g = new THREE.Group(); g.position.set(1.05, TOP, -2.17); deskG.add(g);
+  const bm = mat(0x17171b, { roughness: 0.5 });
+  box(0.48, 0.04, 0.46, bm, 0, 0.02, 0, g); box(0.48, 0.06, 0.46, bm, 0, 0.55, 0, g);
+  box(0.03, 0.5, 0.46, bm, -0.225, 0.29, 0, g); box(0.03, 0.5, 0.46, bm, 0.225, 0.29, 0, g);
+  box(0.48, 0.5, 0.02, bm, 0, 0.29, -0.22, g);
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.48), new THREE.MeshStandardMaterial({ color: 0x334155, transparent: true, opacity: 0.25, roughness: 0.1 }));
+  glass.position.set(0, 0.29, 0.231); g.add(glass);
+  box(0.36, 0.01, 0.34, mat(0x444444), 0, 0.12, 0, g);
+  const gantry = box(0.42, 0.02, 0.02, mat(0x888888, { metalness: 0.7 }), 0, 0.42, 0, g);
+  const head = box(0.05, 0.06, 0.05, mat(0xf97316), 0, 0.39, 0, g);
+  const part = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.15, 24), mat(0x22d3ee));
+  part.position.set(0, 0.125, 0); g.add(part);
+  const led = new THREE.PointLight(0xffffff, 0.6, 0.6, 1); led.position.set(0, 0.5, 0); g.add(led);
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.04), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+  scr.position.set(0.3, 0.03, 0.12); scr.rotation.x = -0.6; g.add(scr);
+  box(0.09, 0.06, 0.03, bm, 0.3, 0.03, 0.1, g);
+  printer = { head, gantry, part, t: 0 };
+}
+{
+  const orgTex = canvasTex(512, 256, (g, w, h) => {
+    g.fillStyle = '#ea6a12'; g.fillRect(0, 0, w, h);
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 8; c++) {
+      g.fillStyle = 'rgba(255,255,255,.55)'; rr(g, 10 + c * 62, 10 + r * 60, 54, 50, 4); g.fill();
+      g.fillStyle = ['#666', '#c00', '#0a0', '#06c', '#aa0'][(r + c) % 5]; g.fillRect(25 + c * 62, 30 + r * 60, 18, 10);
+    }
+  });
+  const org = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.28, 0.17), [mat(0xea6a12), mat(0xea6a12), mat(0xea6a12), mat(0xea6a12), new THREE.MeshStandardMaterial({ map: orgTex }), mat(0xea6a12)]);
+  org.position.set(0.25, TOP + 0.14, -2.35); deskG.add(org);
+  const matT = canvasTex(512, 320, (g, w, h) => {
+    g.fillStyle = '#1f6b5a'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(255,255,255,.15)';
+    for (let i = 0; i < w; i += 32) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, h); g.stroke(); }
+    for (let i = 0; i < h; i += 32) { g.beginPath(); g.moveTo(0, i); g.lineTo(w, i); g.stroke(); }
+  });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.35), new THREE.MeshStandardMaterial({ map: matT }));
+  m.rotation.x = -Math.PI / 2; m.position.set(-0.55, TOP + 0.002, -2.2); deskG.add(m);
+  box(0.11, 0.015, 0.07, mat(0x1d4ed8), -0.6, TOP + 0.01, -2.2);
+  box(0.14, 0.012, 0.05, mat(0xdc2626), -0.4, TOP + 0.008, -2.25);
+  // havya istasyonu
+  box(0.12, 0.07, 0.1, mat(0x111111), -1.2, TOP + 0.035, -2.3);
+  const sc = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 0.03), new THREE.MeshBasicMaterial({ color: 0xff3b3b })); sc.position.set(-1.2, TOP + 0.045, -2.249); deskG.add(sc);
+}
+
+
+// =====================================================================
+//  AVATAR — Baran (blazer + beyaz gömlek, masada çalışıyor)
+// =====================================================================
+let avatar;
+{
+  const skin = mat(0xf0c6a6, { roughness: 0.62 });
+  // Saç dokusu: koyu kahve zemin üzerinde tel tel açık/koyu çizgiler
+  const hairTex = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#2b1d16'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 700; i++) {
+      const x = Math.random() * w, y = Math.random() * h, l = 20 + Math.random() * 50;
+      g.strokeStyle = Math.random() < 0.5 ? `rgba(90,62,45,${0.25 + Math.random() * 0.35})` : `rgba(10,6,4,${0.3 + Math.random() * 0.4})`;
+      g.lineWidth = 1 + Math.random() * 1.5;
+      g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + (Math.random() - 0.5) * 14, y + l / 2, x + (Math.random() - 0.5) * 8, y + l); g.stroke();
+    }
+  });
+  hairTex.wrapS = hairTex.wrapT = THREE.RepeatWrapping; hairTex.repeat.set(3, 1);
+  const hairM = new THREE.MeshStandardMaterial({ map: hairTex, roughness: 0.85, color: 0xffffff });
+  const beardM = mat(0x2e2019, { roughness: 1 });
+  const blazer = mat(0x1e2a45, { roughness: 0.75 });
+  const shirt = mat(0xf7f7f2);
+  const pants = mat(0x34373d);
+  const shoe = mat(0x161616, { roughness: 0.4 });
+  const cap = (r, l, m) => new THREE.Mesh(new THREE.CapsuleGeometry(r, l, 6, 14), m);
+
+  const root = new THREE.Group();
+  root.position.set(-1.55, 0.05, -0.9);
+  root.rotation.y = -Math.PI / 2;
+  scene.add(root);
+
+  // Döner sandalye (avatarla birlikte döner)
+  {
+    const tm = mat(0x3a8f8a), wm = mat(0xe8e8e8, { roughness: 0.35, metalness: 0.3 });
+    box(0.46, 0.05, 0.46, tm, 0, 0.42, 0.04, root);
+    const back = box(0.44, 0.48, 0.05, tm, 0, 0.74, -0.2, root); back.rotation.x = -0.12;
+    box(0.04, 0.3, 0.03, wm, 0, 0.52, -0.19, root);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.36, 12), wm); post.position.set(0, 0.22, 0.04); root.add(post);
+    for (let i = 0; i < 5; i++) {
+      const a = i / 5 * Math.PI * 2;
+      const leg = box(0.26, 0.025, 0.035, wm, Math.cos(a) * 0.13, 0.04, 0.04 + Math.sin(a) * 0.13, root); leg.rotation.y = -a;
+      const wh = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), mat(0x222222)); wh.position.set(Math.cos(a) * 0.25, 0.022, 0.04 + Math.sin(a) * 0.25); root.add(wh);
+    }
+  }
+
+  // ---------- Bacaklar (ince) ----------
+  box(0.3, 0.12, 0.24, pants, 0, 0.52, 0, root);
+  [-0.085, 0.085].forEach(x => {
+    const th = cap(0.062, 0.3, pants); th.rotation.x = Math.PI / 2; th.position.set(x, 0.53, 0.19); root.add(th);
+    const sh = cap(0.052, 0.32, pants); sh.position.set(x, 0.3, 0.37); root.add(sh);
+    box(0.085, 0.06, 0.23, shoe, x, 0.05, 0.43, root);
+  });
+
+  // ---------- Gövde (ince) ----------
+  const torso = cap(0.145, 0.32, blazer); torso.scale.set(1, 1, 0.68); torso.position.y = 0.83; root.add(torso);
+  const FZ = 0.145 * 0.68 + 0.002; // gövde ön yüzü
+  const vShape = new THREE.Shape(); vShape.moveTo(-0.05, 0.1); vShape.lineTo(0.05, 0.1); vShape.lineTo(0, -0.11); vShape.closePath();
+  const shirtV = new THREE.Mesh(new THREE.ShapeGeometry(vShape), shirt); shirtV.position.set(0, 0.95, FZ); root.add(shirtV);
+  const lapelM = new THREE.MeshStandardMaterial({ color: 0x16203a, roughness: 0.6, side: THREE.DoubleSide });
+  [-1, 1].forEach(s => {
+    const ls = new THREE.Shape(); ls.moveTo(s * 0.05, 0.1); ls.lineTo(s * 0.085, 0.07); ls.lineTo(s * 0.062, 0.02); ls.lineTo(0, -0.11); ls.lineTo(s * 0.025, -0.02); ls.closePath();
+    const l = new THREE.Mesh(new THREE.ShapeGeometry(ls), lapelM); l.position.set(0, 0.95, FZ + 0.002); root.add(l);
+    const col = box(0.04, 0.026, 0.018, shirt, s * 0.026, 1.052, 0.075, root); col.rotation.set(-0.3, 0, s * 0.55);
+  });
+  [0.8, 0.72].forEach(y => { const b = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), mat(0x0f0f14)); b.position.set(0, y, FZ + 0.003); root.add(b); });
+  const pocket = box(0.045, 0.011, 0.004, mat(0xffffff), 0.085, 0.92, FZ, root); pocket.rotation.z = -0.05;
+  [-1, 1].forEach(s => { const sh = new THREE.Mesh(new THREE.SphereGeometry(0.065, 14, 10), blazer); sh.position.set(s * 0.165, 0.99, 0); sh.scale.set(1.1, 0.72, 0.9); root.add(sh); });
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.043, 0.047, 0.11, 16), skin); neck.position.y = 1.085; root.add(neck);
+
+  // ---------- Kafa: tüm yüz parçaları yüzey formülüyle yerine oturur ----------
+  const head = new THREE.Group(); head.position.set(0, 1.215, 0.01); root.add(head);
+  const SK = { c: [0, 0, 0], r: [0.085, 0.115, 0.097] };     // kafatası
+  const JW = { c: [0, -0.045, 0.018], r: [0.066, 0.07, 0.072] }; // çene
+  const ell = (e, m, seg = 32) => { const o = new THREE.Mesh(new THREE.SphereGeometry(1, seg, seg * 0.75), m); o.scale.set(...e.r); o.position.set(...e.c); head.add(o); return o; };
+  ell(SK, skin); ell(JW, skin);
+  const zOn = (e, x, y) => { const k = 1 - ((x - e.c[0]) / e.r[0]) ** 2 - ((y - e.c[1]) / e.r[1]) ** 2; return k > 0 ? e.c[2] + e.r[2] * Math.sqrt(k) : -1; };
+  const surf = (x, y) => Math.max(zOn(SK, x, y), zOn(JW, x, y));
+  const put = (m, x, y, dz = 0) => { m.position.set(x, y, surf(x, y) + dz); head.add(m); return m; };
+
+  const black = mat(0x0b0705, { roughness: 0.2 });
+  [-1, 1].forEach(s => {
+    const ex = s * 0.031, ey = 0.014;
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), skin); ear.scale.set(0.45, 1, 0.75); ear.position.set(s * 0.083, 0, -0.006); head.add(ear);
+    const ew = put(new THREE.Mesh(new THREE.SphereGeometry(0.0135, 16, 10), mat(0xf6f3ee, { roughness: 0.3 })), ex, ey, -0.004); ew.scale.set(1.3, 0.82, 0.5);
+    const iris = put(new THREE.Mesh(new THREE.SphereGeometry(0.0072, 14, 10), mat(0x6b4226, { roughness: 0.3 })), ex, ey, 0.0005); iris.scale.set(1, 1, 0.4);
+    const pup = put(new THREE.Mesh(new THREE.SphereGeometry(0.0036, 10, 8), black), ex, ey, 0.0028); pup.scale.set(1, 1, 0.4);
+    put(new THREE.Mesh(new THREE.SphereGeometry(0.0013, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffffff })), ex + 0.0025, ey + 0.0025, 0.0035);
+    const lid = put(cap(0.0028, 0.022, mat(0x2a1a12)), ex, ey + 0.0085, -0.001); lid.rotation.z = Math.PI / 2;
+    const b1 = put(box(0.022, 0.0075, 0.007, hairM), s * 0.022, 0.038, 0.0); b1.rotation.z = s * 0.05;
+    const b2 = put(box(0.019, 0.0065, 0.007, hairM), s * 0.041, 0.036, -0.001); b2.rotation.set(0, s * 0.4, -s * 0.25);
+  });
+  const silver = mat(0xd4d4d8, { metalness: 1, roughness: 0.2 });
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.009, 0.0025, 8, 20), silver); ring.position.set(0.088, -0.026, -0.004); ring.rotation.y = Math.PI / 2; head.add(ring);
+  box(0.002, 0.02, 0.002, silver, 0.088, -0.045, -0.004, head);
+  // Burun
+  const bridge = put(new THREE.Mesh(new THREE.SphereGeometry(0.009, 12, 10), skin), 0, 0.002, -0.003); bridge.scale.set(0.8, 2.2, 1);
+  put(new THREE.Mesh(new THREE.SphereGeometry(0.0105, 14, 10), skin), 0, -0.016, 0.004);
+  [-1, 1].forEach(s => put(new THREE.Mesh(new THREE.SphereGeometry(0.0072, 10, 8), mat(0xe2ae8e)), s * 0.0095, -0.02, -0.001));
+  // Ağız, bıyık, keçi sakalı
+  const goateeM = new THREE.MeshStandardMaterial({ map: hairTex, color: 0xffffff, roughness: 1 });
+  [-1, 1].forEach(s => { const m = put(cap(0.0058, 0.021, goateeM), s * 0.012, -0.031, 0.0); m.rotation.z = Math.PI / 2 + s * 0.28; });
+  const lips = put(cap(0.004, 0.022, mat(0xa0604c)), 0, -0.045, -0.001); lips.rotation.z = Math.PI / 2;
+  const smile = put(new THREE.Mesh(new THREE.TorusGeometry(0.014, 0.0026, 6, 16, Math.PI), mat(0x5a2a22)), 0, -0.042, -0.001);
+  smile.rotation.z = Math.PI; smile.visible = false;
+  const soul = put(new THREE.Mesh(new THREE.SphereGeometry(0.008, 10, 8), goateeM), 0, -0.057, -0.003); soul.scale.set(1.1, 1.3, 0.5);
+  const goatee = put(new THREE.Mesh(new THREE.SphereGeometry(0.022, 16, 12), goateeM), 0, -0.088, -0.009); goatee.scale.set(1.45, 1.15, 0.65);
+
+  // ---------- Saç: dolu bir saç kütlesi + üstüne gömülü dalgalar ----------
+  // Saç çizgisi: önde alnın üstünde, yanlarda kulak üstünde, arkada ensede
+  const HO = [0, 0.004, -0.004], HR = [0.091, 0.123, 0.104];
+  const hairline = (t) => 0.004 + (t > 0 ? 0.078 * Math.pow(t, 1.3) : 0.07 * t); // t = öne doğru (-1..1)
+  const vg = new THREE.SphereGeometry(1, 64, 48);
+  const pa = vg.attributes.position;
+  for (let i = 0; i < pa.count; i++) {
+    const x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i);
+    if (y * HR[1] + HO[1] < hairline(z)) pa.setXYZ(i, x * 0.85, y * 0.85, z * 0.85); // çizginin altı kafatasının içine
+  }
+  vg.computeVertexNormals();
+  const vol = new THREE.Mesh(vg, hairM); vol.scale.set(...HR); vol.position.set(...HO); head.add(vol);
+  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const dir = new V3();
+  const curlGeo = new THREE.TorusGeometry(0.013, 0.006, 8, 14, Math.PI * 1.5);
+  for (let i = 0, tries = 0; i < 140 && tries < 5000; tries++) {
+    dir.set(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1);
+    if (dir.lengthSq() < 0.01) continue;
+    dir.normalize();
+    const y = dir.y * HR[1] + HO[1];
+    if (y < hairline(dir.z) + 0.012 || y < 0.03) continue; // üst ve tepe kısımda
+    let m;
+    if (i % 3 === 0) { m = new THREE.Mesh(curlGeo, hairM); m.rotation.set(rnd() * 6.28, rnd() * 6.28, rnd() * 6.28); }
+    else { m = new THREE.Mesh(new THREE.SphereGeometry(0.015 + rnd() * 0.008, 10, 8), hairM); m.scale.set(1, 0.7, 1.3); m.rotation.set(rnd() * 6.28, rnd() * 6.28, 0); }
+    const k = 0.99 + rnd() * 0.04 + (dir.y > 0.7 ? 0.035 : 0);
+    m.position.set(dir.x * HR[0] * k + HO[0], dir.y * HR[1] * k + HO[1], dir.z * HR[2] * k + HO[2]);
+    head.add(m); i++;
+  }
+
+  // ---------- Kollar (ince) ----------
+  const arms = [-1, 1].map(s => {
+    const sh = new THREE.Group(); sh.position.set(s * 0.185, 0.99, 0); sh.rotation.set(-0.35, 0, -s * 0.12); root.add(sh);
+    const up = cap(0.04, 0.2, blazer); up.position.y = -0.14; sh.add(up);
+    const el = new THREE.Group(); el.position.y = -0.28; el.rotation.set(-1.2, 0, s * 0.12); sh.add(el);
+    const fo = cap(0.036, 0.19, blazer); fo.position.y = -0.13; el.add(fo);
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.022, 12), shirt); cuff.position.y = -0.245; el.add(cuff);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.033, 12, 10), skin); hand.scale.set(1, 0.55, 1.35); hand.position.set(0, -0.28, 0); el.add(hand);
+    return { sh, el, s };
+  });
+
+  const hit = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.4, 0.8), new THREE.MeshBasicMaterial({ visible: false }));
+  hit.position.set(0, 0.7, 0.15); root.add(hit);
+
+  const speech = label('', 1.1, { font: 46, h: 220 });
+  speech.position.set(-1.55, 1.72, -0.9); speech.visible = false; scene.add(speech);
+
+  const lines = [
+    'Merhaba! Ben Baran.\nOdama hoş geldin!',
+    'Şu an CanÖzü serasının\nkarar motorunu yazıyorum.',
+    'Duvardaki çerçevelere dokun,\nher projeyi anlatayım.',
+    '3D yazıcı çalışıyor,\nbirazdan yeni parça çıkacak!',
+    'Mantar panoda yeteneklerim\nve ekip çalışmalarım var.',
+  ];
+  let li = 0, attention = 0, speakT = 0;
+  const talk = () => {
+    speech.setText(lines[li++ % lines.length]); speech.visible = true; speakT = 5; attention = 5;
+    blip(620, 0.07, 'triangle'); setTimeout(() => blip(880, 0.09, 'triangle'), 90); haptic();
+  };
+  makeInteractive(hit, talk, on => { if (on) attention = Math.max(attention, 1.5); });
+
+  const camW = new V3(), loc = new V3();
+  const DESK_YAW = -Math.PI / 2;
+  let turn = 0; // 0 = masaya dönük, 1 = ziyaretçiye dönük
+  avatar = {
+    talk, root,
+    update(dt, t) {
+      attention -= dt; speakT -= dt;
+      if (speakT <= 0) speech.visible = false;
+      const looking = attention > 0;
+      const talking = speakT > 0;
+      smile.visible = looking; lips.visible = !looking;
+      camera.getWorldPosition(camW);
+      // Konuşurken sandalyeyle ziyaretçiye döner
+      turn += ((talking ? 1 : 0) - turn) * Math.min(1, dt * 3);
+      const faceYaw = Math.atan2(camW.x - root.position.x, camW.z - root.position.z);
+      let d = faceYaw - DESK_YAW; d = Math.atan2(Math.sin(d), Math.cos(d));
+      root.rotation.y = DESK_YAW + d * turn;
+      // Kafa takibi
+      let targetY = Math.sin(t * 0.4) * 0.08, targetX = 0.12;
+      if (looking) {
+        loc.copy(camW); root.worldToLocal(loc);
+        targetY = THREE.MathUtils.clamp(Math.atan2(loc.x, loc.z), -1.2, 1.2);
+        targetX = THREE.MathUtils.clamp(-Math.atan2(loc.y - 1.21, Math.hypot(loc.x, loc.z)), -0.4, 0.3);
+      }
+      head.rotation.y += (targetY - head.rotation.y) * Math.min(1, dt * 5);
+      head.rotation.x += (targetX - head.rotation.x) * Math.min(1, dt * 5);
+      torso.rotation.y = head.rotation.y * 0.15;
+      // Kollar: yazarken klavyede, dönünce kucakta; konuşurken bir el sallar
+      arms.forEach(({ sh, el, s }, i) => {
+        const typeX = -1.2 + (looking ? 0 : Math.sin(t * 15 + i * 2.1) * 0.05 + Math.sin(t * 9.3 + i) * 0.03);
+        if (talking && s === -1) { // sağ el sallama
+          sh.rotation.x = THREE.MathUtils.lerp(-0.35, 0, turn); sh.rotation.z = THREE.MathUtils.lerp(s * -0.18, s * 2.3, turn);
+          el.rotation.x = THREE.MathUtils.lerp(typeX, -0.2, turn); el.rotation.z = THREE.MathUtils.lerp(s * 0.15, s * (0.5 + Math.sin(t * 9) * 0.4), turn);
+        } else {
+          sh.rotation.x = THREE.MathUtils.lerp(-0.35, -0.15, turn); sh.rotation.z = -s * 0.18;
+          el.rotation.x = THREE.MathUtils.lerp(typeX, -0.95, turn); el.rotation.z = s * 0.15;
+        }
+      });
+    },
+  };
+}
+
+// =====================================================================
+//  ÇERÇEVELER — projeler duvarda
+// =====================================================================
+function drawPoster(g, w, h, p, img) {
+  const c = CAT[p.cat];
+  const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, c.b); gr.addColorStop(1, '#0b0a14');
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  const top = h * 0.52;
+  if (img) drawCover(g, img, 0, 0, w, top);
+  else if (p.bmo) {
+    g.fillStyle = '#63c9b1'; rr(g, w / 2 - 120, 60, 240, 300, 26); g.fill();
+    g.fillStyle = '#c9f7d6'; rr(g, w / 2 - 95, 90, 190, 140, 16); g.fill();
+    g.fillStyle = '#123'; g.beginPath(); g.arc(w / 2 - 40, 145, 11, 0, 7); g.arc(w / 2 + 40, 145, 11, 0, 7); g.fill();
+    g.lineWidth = 8; g.strokeStyle = '#123'; g.beginPath(); g.arc(w / 2, 175, 30, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke();
+    g.fillStyle = '#ffd23f'; g.fillRect(w / 2 - 80, 270, 50, 14); g.fillRect(w / 2 - 62, 252, 14, 50);
+    g.fillStyle = '#e63946'; g.beginPath(); g.arc(w / 2 + 60, 280, 18, 0, 7); g.fill();
+  } else {
+    g.globalAlpha = 0.25; g.strokeStyle = c.a; g.lineWidth = 2;
+    for (let i = 0; i < 14; i++) { g.beginPath(); g.arc(w * 0.75, top * 0.4, 30 + i * 26, 0, 7); g.stroke(); }
+    g.globalAlpha = 1;
+    g.font = '170px system-ui'; g.textAlign = 'center'; g.fillText(p.icon, w / 2, top * 0.68); g.textAlign = 'left';
+  }
+  const fade = g.createLinearGradient(0, top - 80, 0, top + 10); fade.addColorStop(0, 'rgba(11,10,20,0)'); fade.addColorStop(1, c.b);
+  g.fillStyle = fade; g.fillRect(0, top - 80, w, 90);
+  g.fillStyle = c.b; g.fillRect(0, top + 10, w, h - top);
+  g.fillStyle = c.a; rr(g, 36, top + 10, g.measureText ? 170 : 170, 38, 19); g.fill();
+  g.fillStyle = '#fff'; g.font = 'bold 20px system-ui'; g.fillText(c.name, 52, top + 36);
+  g.font = 'bold 46px system-ui'; g.fillStyle = '#fff';
+  let y = wrap(g, p.short || p.title, 36, top + 105, w - 72, 52, 2);
+  g.font = '24px system-ui'; g.fillStyle = 'rgba(255,255,255,.7)';
+  y = wrap(g, `${p.context} · ${p.period}`, 36, y + 4, w - 72, 30, 2);
+  chips(g, p.tags.slice(0, 4), 36, h - 120, w - 72, 20);
+  g.fillStyle = c.a; g.fillRect(0, h - 10, w, 10);
+}
+function frame(p, x, y, z, ry, size = [0.62, 0.82]) {
+  const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; scene.add(g);
+  box(size[0] + 0.06, size[1] + 0.06, 0.03, mat(0x1a1a1f, { roughness: 0.4 }), 0, 0, 0.015, g);
+  box(size[0] + 0.01, size[1] + 0.01, 0.031, mat(0xf5f5f0), 0, 0, 0.016, g);
+  const tex = canvasTex(600, 800, (gg, w, h) => drawPoster(gg, w, h, p, null));
+  const art = new THREE.Mesh(new THREE.PlaneGeometry(size[0] - 0.05, size[1] - 0.05), new THREE.MeshBasicMaterial({ map: tex }));
+  art.position.z = 0.033; g.add(art);
+  if (p.img) loadImg(p.img).then(img => { if (img) { drawPoster(tex.canvas.getContext('2d'), 600, 800, p, img); tex.needsUpdate = true; } });
+  const spot = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.03, 0.06, 12), mat(0x222222));
+  spot.position.set(0, size[1] / 2 + 0.08, 0.06); spot.rotation.x = 0.9; g.add(spot);
+  makeInteractive(art, () => openPanel(p), on => { g.scale.setScalar(on ? 1.04 : 1); });
+  return g;
+}
+const RP = Math.PI;
+frame(PROJECTS[0], W - 0.01, 1.62, -1.8, -RP / 2);
+frame(PROJECTS[1], W - 0.01, 1.62, -0.6, -RP / 2);
+frame(PROJECTS[2], W - 0.01, 1.62, 0.9, -RP / 2);
+frame(PROJECTS[3], W - 0.01, 1.62, 1.9, -RP / 2);
+frame(PROJECTS[4], -0.6, 1.62, W - 0.01, RP);
+frame(PROJECTS[5], 1.65, 1.62, W - 0.01, RP);
+frame(PROJECTS[6], -1.25, 1.72, -W + 0.01, 0, [0.52, 0.68]);
+frame(PROJECTS[7], 1.88, 1.72, -W + 0.01, 0, [0.52, 0.68]);
+
+// Hakkımda — büyük portre (arka duvar)
+{
+  const g = new THREE.Group(); g.position.set(0.5, 1.55, W - 0.01); g.rotation.y = RP; scene.add(g);
+  box(0.86, 1.16, 0.04, mat(0xc9a86a, { metalness: 0.5, roughness: 0.35 }), 0, 0, 0.02, g);
+  const tex = canvasTex(675, 900, (gg, w, h) => { gg.fillStyle = '#222'; gg.fillRect(0, 0, w, h); });
+  const art = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 1.01), new THREE.MeshBasicMaterial({ map: tex }));
+  art.position.z = 0.042; g.add(art);
+  loadImg('assets/baran-portre.jpg').then(img => {
+    if (!img) return; const gg = tex.canvas.getContext('2d'); drawCover(gg, img, 0, 0, 675, 900);
+    const gr = gg.createLinearGradient(0, 640, 0, 900); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.85)');
+    gg.fillStyle = gr; gg.fillRect(0, 640, 675, 260);
+    gg.fillStyle = '#fff'; gg.font = 'bold 56px system-ui'; gg.fillText(ME.name, 34, 820);
+    gg.font = '26px system-ui'; gg.fillStyle = '#ddd6fe'; gg.fillText('Hakkımda · dokun', 36, 862);
+    tex.needsUpdate = true;
+  });
+  const plaque = planeLabel('HAKKIMDA', 0.4, { font: 120, h: 220, bg: 'rgba(30,20,60,.9)' });
+  plaque.position.set(0, -0.68, 0.02); g.add(plaque);
+  makeInteractive(art, () => openPanel({
+    title: ME.name, cat: 'ai', context: ME.role, period: '', role: ME.location, desc: ME.bio,
+    highlights: ['TEKNOFEST & TÜBİTAK projeleri', 'Uluslararası RoboChallenge yarışmacısı', 'Türkçe (anadil) · İngilizce (B1)'],
+    tags: ['Full Stack', 'Computer Vision', 'Embedded', '3D Tasarım'], img: 'assets/baran-portre.jpg', url: ME.url, urlLabel: 'GITHUB',
+  }), on => g.scale.setScalar(on ? 1.03 : 1));
+}
+
+// Mantar pano — yetenekler + ekip fotoğrafları (sol duvar)
+{
+  const g = new THREE.Group(); g.position.set(-W + 0.01, 1.55, 1.55); g.rotation.y = RP / 2; scene.add(g);
+  box(1.56, 1.0, 0.03, mat(0x6b4a2b), 0, 0, 0.015, g);
+  const tex = canvasTex(1500, 940, (gg, w, h) => {
+    gg.fillStyle = '#c4935f'; gg.fillRect(0, 0, w, h);
+    for (let i = 0; i < 9000; i++) { gg.fillStyle = `rgba(${90 + Math.random() * 60},${55 + Math.random() * 40},20,.35)`; gg.fillRect(Math.random() * w, Math.random() * h, 3, 3); }
+    gg.fillStyle = '#2a1a0e'; gg.font = 'bold 58px system-ui'; gg.fillText('YETENEKLERİM', 40, 80);
+    SKILLS.forEach(([t, items, col], i) => {
+      const x = 40 + (i % 2) * 450, y = 120 + Math.floor(i / 2) * 265;
+      gg.save(); gg.translate(x + 200, y + 120); gg.rotate((Math.random() - 0.5) * 0.06); gg.translate(-200, -120);
+      gg.fillStyle = 'rgba(0,0,0,.25)'; gg.fillRect(8, 8, 410, 235);
+      gg.fillStyle = col; gg.fillRect(0, 0, 410, 235);
+      gg.fillStyle = '#e11d48'; gg.beginPath(); gg.arc(205, 14, 11, 0, 7); gg.fill();
+      gg.fillStyle = '#1f1f1f'; gg.font = 'bold 36px system-ui'; gg.fillText(t, 22, 70);
+      gg.font = '30px system-ui'; wrap(gg, items, 22, 120, 370, 40, 3);
+      gg.restore();
+    });
+  });
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.94), new THREE.MeshBasicMaterial({ map: tex }));
+  board.position.z = 0.032; g.add(board);
+  makeInteractive(board, () => openPanel({
+    title: 'Yeteneklerim', cat: 'software', context: 'Arayüzden mikrodenetleyiciye, 3D tasarımdan prototipe', period: '', role: '',
+    desc: SKILLS.map(([t, it]) => `${t}: ${it}.`).join(' '), highlights: [], tags: ['React', 'Next.js', 'Python', 'PyTorch', 'OpenCV', 'ESP32', 'Fusion 360', 'KiCad'],
+  }), null);
+  // Polaroidler
+  EXPERIENCE.forEach((e, i) => {
+    const pg = new THREE.Group(); pg.position.set(0.48 + (i ? 0.02 : -0.02), i ? -0.2 : 0.22, 0.04); pg.rotation.z = i ? 0.06 : -0.05; g.add(pg);
+    const t2 = canvasTex(420, 500, (gg, w, h) => { gg.fillStyle = '#fafafa'; gg.fillRect(0, 0, w, h); });
+    const pm = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.42 * 500 / 420 * 0.85), new THREE.MeshBasicMaterial({ map: t2 }));
+    pg.add(pm);
+    loadImg(e.img).then(img => {
+      const gg = t2.canvas.getContext('2d'); if (img) drawCover(gg, img, 20, 20, 380, 380);
+      gg.fillStyle = '#222'; gg.font = 'bold 30px system-ui'; gg.fillText(i ? 'Arduino Eğitimi' : 'SUBÜ-HYDRA', 24, 450);
+      gg.fillStyle = '#e11d48'; gg.beginPath(); gg.arc(210, 14, 10, 0, 7); gg.fill();
+      t2.needsUpdate = true;
+    });
+    makeInteractive(pm, () => openPanel(e), on => pg.scale.setScalar(on ? 1.08 : 1));
+  });
+}
+
+// =====================================================================
+//  DETAY PANELİ
+// =====================================================================
+const panel = new THREE.Group(); panel.visible = false; scene.add(panel);
+const PW = 1.4, PH = 1.0;
+const panelTex = canvasTex(1400, 1000, () => {});
+const panelMesh = new THREE.Mesh(new THREE.PlaneGeometry(PW, PH), new THREE.MeshBasicMaterial({ map: panelTex, transparent: true, depthTest: false }));
+panelMesh.renderOrder = 999; panel.add(panelMesh);
+makeInteractive(panelMesh, () => {}, null); // arkasındaki şeylere tıklanmasın
+const closeBtn = button('KAPAT', 0xbe185d, () => closePanel(), 0.42, true);
+closeBtn.position.set(-0.25, -PH / 2 - 0.1, 0.01); panel.add(closeBtn);
+let panelUrl = null;
+function openExternal(url) {
+  let w = null; try { w = window.open(url, '_blank'); } catch (e) {}
+  if (w) { try { w.opener = null; } catch (e) {} return; }
+  const show = () => {
+    let o = document.getElementById('linkbox'); if (!o) { o = document.createElement('div'); o.id = 'linkbox'; document.body.appendChild(o); }
+    o.innerHTML = '';
+    const t = document.createElement('div'); t.textContent = 'Bağlantıyı yeni sekmede aç:';
+    const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = url.replace(/^https:\/\/(www\.)?/, '') + '  ↗';
+    const x = document.createElement('button'); x.textContent = 'Kapat'; x.onclick = () => o.remove();
+    a.addEventListener('click', () => setTimeout(() => o.remove(), 300)); o.append(t, a, x);
+  };
+  const sess = renderer.xr.getSession(); if (sess) sess.end().then(show, show); else show();
+}
+const linkBtn = button('SİTEYİ AÇ', 0x2563eb, () => { if (panelUrl) openExternal(panelUrl); }, 0.42, true);
+linkBtn.position.set(0.25, -PH / 2 - 0.1, 0.01); panel.add(linkBtn);
+
+async function openPanel(p) {
+  blip(700, 0.06); blip(990, 0.1); haptic();
+  const img = p.img ? await loadImg(p.img) : null;
+  const g = panelTex.canvas.getContext('2d'), w = 1400, h = 1000, c = CAT[p.cat];
+  g.clearRect(0, 0, w, h);
+  g.fillStyle = 'rgba(14,12,28,.96)'; rr(g, 0, 0, w, h, 40); g.fill();
+  g.strokeStyle = c.a; g.lineWidth = 4; rr(g, 2, 2, w - 4, h - 4, 40); g.stroke();
+  g.fillStyle = c.a; rr(g, 50, 50, 12, 130, 6); g.fill();
+  const textW = img ? 820 : w - 140;
+  if (img) { g.save(); rr(g, w - 470, 50, 420, 560, 24); g.clip(); drawCover(g, img, w - 470, 50, 420, 560); g.restore(); }
+  g.fillStyle = '#fff'; g.font = 'bold 54px system-ui';
+  let y = wrap(g, p.title, 84, 100, textW - 40, 62, 2);
+  g.font = '28px system-ui'; g.fillStyle = c.a;
+  y = wrap(g, [p.context, p.period].filter(Boolean).join(' · '), 84, y + 6, textW - 40, 36, 2);
+  if (p.role) { g.fillStyle = '#b8b3d6'; g.font = 'italic 28px system-ui'; y = wrap(g, p.role, 84, y + 4, textW - 40, 36, 2); }
+  g.fillStyle = '#e7e4f7'; g.font = '30px system-ui';
+  y = wrap(g, p.desc, 60, y + 30, textW, 42, img ? 9 : 8);
+  if (p.highlights?.length) {
+    y += 10; g.font = '28px system-ui';
+    p.highlights.forEach(hl => { g.fillStyle = c.a; g.fillText('▸', 60, y); g.fillStyle = '#d4d0ea'; y = wrap(g, hl, 96, y, textW - 40, 38, 2); });
+  }
+  chips(g, p.tags || [], 60, Math.max(y + 10, h - 110), w - 120, 26, 'rgba(255,255,255,.1)', '#e9e4ff');
+  panelTex.needsUpdate = true;
+  panelUrl = p.url || null;
+  linkBtn.visible = !!panelUrl;
+  linkBtn.setText(p.urlLabel || 'SİTEYİ AÇ');
+  closeBtn.position.x = panelUrl ? -0.25 : 0;
+  // Oyuncunun önüne yerleştir
+  const cp = camera.getWorldPosition(new V3()), dir = camera.getWorldDirection(new V3());
+  dir.y = 0; dir.normalize();
+  panel.position.copy(cp).addScaledVector(dir, 1.25); panel.position.y = cp.y - 0.05;
+  panel.lookAt(cp.x, panel.position.y, cp.z);
+  panel.visible = true;
+  hint.visible = false;
+}
+function closePanel() { panel.visible = false; }
+
+// Başlangıç ipucu
+const hint = label('Çerçevelere dokun · Masadaki Baran\'a dokun\nKüçük monitöre dokun → VR Atölyesi', 1.5, { font: 46, h: 200 });
+hint.position.set(-0.2, 1.95, -0.6); scene.add(hint);
+
+// =====================================================================
+//  KONTROLLER
+// =====================================================================
+const ctrlFactory = new XRControllerModelFactory();
+const controllers = [0, 1].map(i => {
+  const c = renderer.xr.getController(i);
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new V3(), new V3(0, 0, -1)]),
+    new THREE.LineBasicMaterial({ color: 0xc084fc, transparent: true, opacity: 0.8 }));
+  line.scale.z = 4; c.add(line); c.userData.line = line;
+  c.addEventListener('connected', e => { c.userData.input = e.data; });
+  c.addEventListener('disconnected', () => { c.userData.input = null; });
+  c.addEventListener('selectstart', () => { lastInput = c.userData.input; rayFromController(c); selectFirst(); });
+  rig.add(c);
+  const grip = renderer.xr.getControllerGrip(i);
+  grip.add(ctrlFactory.createControllerModel(grip)); rig.add(grip);
+  return c;
+});
+function rayFromController(c) {
+  tmpM.identity().extractRotation(c.matrixWorld);
+  raycaster.ray.origin.setFromMatrixPosition(c.matrixWorld);
+  raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tmpM);
+}
+const firstHit = () => raycaster.intersectObjects(interactives.filter(isShown), false)[0];
+function selectFirst() { const h = firstHit(); h?.object.userData.onSelect?.(h); }
+renderer.xr.addEventListener('sessionend', () => { camera.position.set(0, 1.6, 0); });
+
+let dragging = false, moved = 0;
+const mouse = new THREE.Vector2(-9, -9);
+const setMouse = e => mouse.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+const keys = {};
+const el = renderer.domElement;
+el.addEventListener('pointerdown', e => { dragging = true; moved = 0; setMouse(e); });
+addEventListener('pointerup', () => { if (dragging && moved < 6) { lastInput = null; raycaster.setFromCamera(mouse, camera); selectFirst(); } dragging = false; });
+el.addEventListener('pointermove', e => {
+  setMouse(e);
+  if (dragging) { moved += Math.abs(e.movementX) + Math.abs(e.movementY); yaw -= e.movementX * 0.004; pitch = THREE.MathUtils.clamp(pitch - e.movementY * 0.004, -1.4, 1.4); }
+});
+addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'Escape') closePanel(); });
+addEventListener('keyup', e => keys[e.code] = false);
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+window.openPanel = openPanel; window.PROJECTS = PROJECTS; // hata ayıklama
+window.dbg = { rig, camera, avatar, look: (y, p = 0) => { yaw = y; pitch = p; } };
+
+function moveRig(f, s, speed) {
+  const a = rig.rotation.y + (renderer.xr.isPresenting ? 0 : yaw);
+  let hy = a;
+  if (renderer.xr.isPresenting) { const d = camera.getWorldDirection(new V3()); hy = Math.atan2(-d.x, -d.z); }
+  rig.position.x += (-Math.sin(hy) * f + Math.cos(hy) * s) * speed;
+  rig.position.z += (-Math.cos(hy) * f - Math.sin(hy) * s) * speed;
+  rig.position.x = THREE.MathUtils.clamp(rig.position.x, -1.1, 1.5);
+  rig.position.z = THREE.MathUtils.clamp(rig.position.z, -1.6, 2.0);
+}
+
+// =====================================================================
+//  ANA DÖNGÜ
+// =====================================================================
+const clock = new THREE.Clock();
+let hovered = new Set(), turnLock = false;
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+  const xr = renderer.xr.isPresenting;
+  if (!xr) {
+    camera.rotation.set(pitch, yaw, 0);
+    const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+    const s = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+    if (f || s) moveRig(f, s, 1.6 * dt);
+  } else {
+    controllers.forEach(c => {
+      const inp = c.userData.input, a = inp?.gamepad?.axes; if (!a) return;
+      if (inp.handedness === 'left') { if (Math.abs(a[2]) > 0.15 || Math.abs(a[3]) > 0.15) moveRig(-a[3], a[2], 1.4 * dt); }
+      else {
+        if (Math.abs(a[2]) > 0.7 && !turnLock) { rig.rotation.y -= Math.sign(a[2]) * Math.PI / 6; turnLock = true; }
+        if (Math.abs(a[2]) < 0.3) turnLock = false;
+      }
+    });
+  }
+
+  avatar.update(dt, t);
+  code.update(dt); dash.update(dt);
+  // 3D yazıcı
+  printer.t += dt;
+  const pt = printer.t % 40;
+  printer.head.position.x = Math.sin(pt * 3.1) * 0.06; printer.head.position.z = Math.cos(pt * 2.3) * 0.06;
+  printer.gantry.position.z = printer.head.position.z;
+  const hgt = Math.min(1, pt / 34);
+  printer.part.scale.y = Math.max(0.01, hgt); printer.part.position.y = 0.125 + 0.075 * hgt - 0.075 + 0.0;
+  printer.part.position.y = 0.125 + (0.15 * hgt) / 2;
+  printer.head.position.y = 0.16 + 0.15 * hgt + 0.03; printer.gantry.position.y = printer.head.position.y + 0.04;
+  hint.position.y = 1.95 + Math.sin(t * 1.5) * 0.03;
+
+  rig.updateMatrixWorld(true);
+  const now = new Set();
+  if (xr) controllers.forEach(c => { rayFromController(c); const h = firstHit(); c.userData.line.scale.z = h ? h.distance : 4; if (h) now.add(h.object); });
+  else if (mouse.x > -2) { raycaster.setFromCamera(mouse, camera); const h = firstHit(); if (h) now.add(h.object); }
+  hovered.forEach(o => { if (!now.has(o)) o.userData.onHover?.(false); });
+  now.forEach(o => { if (!hovered.has(o)) o.userData.onHover?.(true); });
+  hovered = now;
+  el.style.cursor = now.size ? 'pointer' : (dragging ? 'grabbing' : 'grab');
+
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
