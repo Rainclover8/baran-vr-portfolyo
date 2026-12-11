@@ -4,6 +4,8 @@ Meta Quest için WebXR ile hazırlanmış iki sayfalık bir proje. Kurulum gerek
 
 **Canlı:** https://baran-vr-portfolyo.vercel.app · **Atölye:** https://baran-vr-portfolyo.vercel.app/atolye
 
+**Kaynak kod:** https://github.com/Rainclover8/baran-vr-portfolyo
+
 ## VR Portfolyo (`index.html`)
 - Odam ve düzenli L masam: iki monitör, 3D yazıcı, havya istasyonu, neon tabela
 - Masada çalışan avatarım (dokununca döner, el sallar, konuşur)
