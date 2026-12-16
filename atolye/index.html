@@ -275,7 +275,7 @@ const TABLE_Y = 0.88;
   });
   const pb = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.95), new THREE.MeshStandardMaterial({ map: peg })); pb.position.set(0, 1.55, -1.19); scene.add(pb);
   const title = planeLabel('ELEKTRONİK ATÖLYESİ', 1.1, { font: 110, h: 200, bg: 'rgba(15,40,45,.92)', color: '#5eead4' });
-  title.position.set(0, 1.92, -1.18); scene.add(title);
+  title.position.set(0, 2.02, -1.18); scene.add(title);
   const toolM = mat(0x444a52, { metalness: 0.6, roughness: 0.35 });
   [[-0.75, 0xd62828], [-0.62, 0xf59e0b], [0.62, 0x2563eb], [0.75, 0x16a34a]].forEach(([x, c]) => {
     box(0.025, 0.12, 0.012, mat(c), x, 1.5, -1.17); box(0.008, 0.1, 0.006, toolM, x, 1.39, -1.17);
@@ -391,7 +391,7 @@ const pinWorld = (id) => pins[id].getWorldPosition(new V3()).add(new V3(0, 0.006
 // =====================================================================
 const PROGRAMS = [
   { id: 'off', name: 'Boş', code: ['void setup() { }', 'void loop() {', '  // boş: hiçbir pin sürülmüyor', '}'],
-    serial: () => 'Program boş. PROGRAM düğmesiyle bir kod seç.' },
+    serial: () => appMode === 'kod' ? "Kart boş. Blokları dizip YÜKLE ▶ KARTA'ya bas." : 'Program boş. PROGRAM düğmesiyle bir kod seç.' },
   { id: 'on', name: 'D13 Açık', code: ['void setup() {', '  pinMode(13, OUTPUT);', '}', 'void loop() {', '  digitalWrite(13, HIGH);', '}'],
     d13: () => true, serial: () => 'D13 = HIGH (5V)' },
   { id: 'blink', name: 'Yanıp Sön', code: ['void loop() {', '  digitalWrite(13, HIGH);', '  delay(500);', '  digitalWrite(13, LOW);', '  delay(500);', '}'],
@@ -427,10 +427,17 @@ PROGRAMS.push(
     pins: c => ({ PD9: c.a0 != null ? c.a0 / 1023 : 0.5 - 0.5 * Math.cos(c.pt * 1.3) }),
     serial: c => `analogWrite(9, ${Math.round(c.pins.PD9 * 255)})  → hız %${Math.round(c.pins.PD9 * 100)}` + (c.a0 == null ? '  (pot yok: otomatik rampa)' : '') },
 );
+const DESC = { off: 'Kart boş: hiçbir pin açılmıyor. PROGRAM düğmesiyle bir program seç.', on: "D13 pinini sürekli açık tutar (5V). D13'e bağlı LED ya da buzzer sürekli çalışır.",
+  blink: "D13'ü yarım saniye açar, yarım saniye kapatır ve bunu sonsuza kadar tekrarlar.", sweep: "Servo kolunu 0°'den 180°'ye yavaşça çevirir, sonra geri getirir.",
+  potservo: "Potansiyometrenin (A0) konumunu okur. Servo kolu düğmeyi takip eder.", dist: "Ultrasonik sensörle mesafeyi ölçer. Engel 20 cm'den yakınsa D13'ü açar.",
+  park: "Engel yaklaştıkça D13'ü daha sık açıp kapatır: park sensörü gibi bip bip öter.", lcd: "LCD ekrana 'Merhaba Dunya!' yazar ve alt satırda saniye sayar.",
+  temp: "LM35'ten sıcaklığı okuyup LCD'ye yazar. 30°C'yi geçerse D13'ü açar (termostat).", rgb: "RGB LED'in üç rengini (D9, D10, D11) karıştırarak gökkuşağı yapar.",
+  motor: "D9'dan PWM ile motor hızını ayarlar: pot varsa ondan okur, yoksa yavaşça hızlanıp yavaşlar." };
 let prog = PROGRAMS[0], progStart = performance.now();
 const codeTex = canvasTex(1000, 700, () => {});
+const codeScreen = new THREE.Group();
 {
-  const g = new THREE.Group(); g.position.set(-0.6, TABLE_Y + 0.33, -1.0); g.lookAt(-0.3, 1.5, 0.2); scene.add(g);
+  const g = codeScreen; g.position.set(-0.6, TABLE_Y + 0.33, -1.0); g.lookAt(-0.3, 1.5, 0.2); scene.add(g);
   box(0.52, 0.37, 0.015, mat(0x16181c), 0, 0, -0.008, g);
   g.add(new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.35), new THREE.MeshBasicMaterial({ map: codeTex })));
   box(0.02, 0.3, 0.02, mat(0x2a2e35), 0, -0.25, -0.03, g);
@@ -443,7 +450,11 @@ function drawCode(serialText) {
   g.fillStyle = '#5eead4'; g.font = 'bold 30px system-ui'; g.fillText(prog.id + '.ino', 24, 42);
   g.fillStyle = '#94a3b8'; g.textAlign = 'right'; g.fillText('Program: ' + prog.name, 976, 42); g.textAlign = 'left';
   g.font = '29px Menlo, monospace';
-  prog.code.forEach((l, i) => {
+  if (appMode !== 'kod' && DESC[prog.id]) {
+    g.fillStyle = '#fbbf24'; g.font = 'bold 34px system-ui'; g.fillText('BU PROGRAM NE YAPAR?', 26, 120);
+    g.fillStyle = '#e2e8f0'; g.font = '36px system-ui'; const y = wrap(g, DESC[prog.id], 26, 180, 948, 48);
+    g.fillStyle = '#64748b'; g.font = '26px system-ui'; wrap(g, 'Kodu görmek ve kendin yazmak için: MOD → YAZILIM + ELEKTRONİK', 26, Math.max(y + 20, 420), 948, 34);
+  } else prog.code.forEach((l, i) => {
     const y = 108 + i * 42; let x = 26;
     for (const tok of l.split(TOK)) {
       if (!tok) continue;
@@ -1352,6 +1363,313 @@ function openLink(url) {
 }
 
 // =====================================================================
+//  MODLAR + KOD BLOKLARI (Yazılım + Elektronik)
+// =====================================================================
+let appMode = null; try { appMode = localStorage.getItem('atolye-mod'); } catch (e) {}
+if (appMode !== 'elek' && appMode !== 'kod') appMode = null;
+const COND = {
+  a0hi: { tr: 'A0 > 512', code: 'analogRead(A0) > 512', f: c => (c.a0 ?? Math.random() * 1023) > 512 },
+  a0lo: { tr: 'A0 < 512', code: 'analogRead(A0) < 512', f: c => (c.a0 ?? Math.random() * 1023) < 512 },
+  near: { tr: 'mesafe < 20 cm', code: 'mesafeOlc() < 20', f: c => (c.dist ?? 0) < 20 },
+  hot: { tr: 'sıcaklık > 30°C', code: 'sicaklikOku() > 30', f: c => (c.tempC ?? Math.random() * 500) > 30 },
+};
+const WHAT = {
+  'Merhaba!': { tr: '"Merhaba!"', code: '"Merhaba!"', v: () => 'Merhaba!' },
+  mesafe: { tr: 'mesafe', code: 'mesafeOlc()', v: c => `Mesafe: ${c.dist ?? 0} cm` },
+  sicaklik: { tr: 'sıcaklık', code: 'sicaklikOku()', v: c => `Sicaklik: ${(c.tempC ?? Math.random() * 500).toFixed(1)} C` },
+  A0: { tr: 'A0 değeri', code: 'analogRead(A0)', v: c => `A0 = ${Math.round(c.a0 ?? Math.random() * 1023)}` },
+};
+const BDEF = {
+  dw: { label: 'PİN YAZ (dijital)', color: '#2563eb', params: [['PİN', [13, 9, 10, 11]], ['DEĞER', ['HIGH', 'LOW']]],
+    tr: v => `Pin ${v[0]} → ${v[1]}  ${v[1] === 'HIGH' ? '(aç)' : '(kapat)'}`, code: v => `digitalWrite(${v[0]}, ${v[1]});` },
+  wait: { label: 'BEKLE (delay)', color: '#d97706', params: [['SÜRE', [500, 1000, 100, 200, 250, 2000]]], tr: v => `Bekle ${v[0]} ms`, code: v => `delay(${v[0]});` },
+  aw: { label: 'PWM YAZ (analog)', color: '#7c3aed', params: [['PİN', [9, 10, 11]], ['DEĞER', [255, 128, 64, 0, 'A0']]],
+    tr: v => `PWM pin ${v[0]} = ${v[1] === 'A0' ? "A0'dan" : v[1]}`, code: v => v[1] === 'A0' ? `analogWrite(${v[0]}, analogRead(A0) / 4);` : `analogWrite(${v[0]}, ${v[1]});` },
+  servo: { label: 'SERVO AÇI', color: '#0891b2', params: [['AÇI', [90, 0, 45, 135, 180, 'A0']]],
+    tr: v => `Servo açısı = ${v[0] === 'A0' ? "A0'dan" : v[0] + '°'}`, code: v => v[0] === 'A0' ? 'servo.write(map(analogRead(A0), 0, 1023, 0, 180));' : `servo.write(${v[0]});` },
+  rep: { label: 'TEKRARLA', color: '#16a34a', open: true, params: [['KEZ', [3, 2, 5, 10]]], tr: v => `Tekrarla ${v[0]} kez`, code: (v, d) => { const i = 'ijk'[d] || 'n'; return `for (int ${i} = 0; ${i} < ${v[0]}; ${i}++) {`; } },
+  if: { label: 'EĞER', color: '#db2777', open: true, params: [['KOŞUL', Object.keys(COND)]], tr: v => `Eğer ${COND[v[0]].tr} ise`, code: v => `if (${COND[v[0]].code}) {` },
+  else: { color: '#db2777', params: [], tr: () => 'değilse', code: () => '} else {' },
+  end: { color: '#475569', params: [], tr: () => 'son', code: () => '}' },
+  lcd: { label: 'LCD YAZ', color: '#1e40af', params: [['SATIR', [0, 1]], ['YAZI', Object.keys(WHAT)]], tr: v => `LCD satır ${v[0]}: ${WHAT[v[1]].tr}`, code: v => `lcd.setCursor(0, ${v[0]}); lcd.print(${WHAT[v[1]].code});` },
+  ser: { label: 'SERİ MONİTÖR', color: '#0f766e', params: [['YAZI', ['A0', 'mesafe', 'sicaklik', 'Merhaba!']]], tr: v => `Seri monitöre yaz: ${WHAT[v[0]].tr}`, code: v => `Serial.println(${WHAT[v[0]].code});` },
+};
+const KPAL = ['dw', 'wait', 'aw', 'servo', 'rep', 'if', 'ifelse', 'lcd', 'ser'];
+const kb = { prog: [], sel: -1, up: [], mod: false, ver: 0, scroll: 0 };
+const B = (k, ...v) => ({ k, v: v.length ? v : (BDEF[k]?.params || []).map(p => p[1][0]) });
+const sigOf = b => b.k + (b.v.length ? ':' + b.v.join(':') : '');
+function kbLink(list) {
+  const st = [], info = list.map(() => ({ d: 0 }));
+  list.forEach((b, i) => {
+    if (b.k === 'else') { const h = st.at(-1); info[i].d = h != null ? info[h].d : 0; if (h != null) { info[h].els = i; info[i].h = h; } }
+    else if (b.k === 'end') { const h = st.pop(); info[i].d = h != null ? info[h].d : 0; if (h != null) { info[h].end = i; info[i].h = h; if (info[h].els != null) info[info[h].els].end = i; } }
+    else { info[i].d = st.length; if (BDEF[b.k].open) st.push(i); }
+  });
+  return info;
+}
+const kbDepth = list => Math.max(0, ...kbLink(list).map(x => x.d));
+
+// --- Kod üretimi
+function kbGen(list) {
+  const info = kbLink(list), u = { pins: new Set(), servo: false, lcd: false, ser: false, dist: false, temp: false };
+  for (const b of list) {
+    if (b.k === 'dw' || b.k === 'aw') u.pins.add(b.v[0]);
+    if (b.k === 'servo') u.servo = true;
+    if (b.k === 'lcd') u.lcd = true;
+    if (b.k === 'ser') u.ser = true;
+    const w = b.k === 'lcd' ? b.v[1] : b.k === 'ser' ? b.v[0] : b.k === 'if' ? b.v[0] : null;
+    if (w === 'mesafe' || w === 'near') u.dist = true;
+    if (w === 'sicaklik' || w === 'hot') u.temp = true;
+  }
+  const L = [], of = []; // of[satır] = blok indeksi
+  const add = (s, bi = -1) => { L.push(s); of.push(bi); };
+  if (u.servo) add('#include <Servo.h>');
+  if (u.lcd) add('#include <LiquidCrystal_I2C.h>');
+  if (u.servo) add('Servo servo;');
+  if (u.lcd) add('LiquidCrystal_I2C lcd(0x27, 16, 2);');
+  if (L.length) add('');
+  add('void setup() {');
+  [...u.pins].sort((a, b) => b - a).forEach(p => add(`  pinMode(${p}, OUTPUT);`));
+  if (u.servo) add('  servo.attach(9);');
+  if (u.lcd) add('  lcd.init(); lcd.backlight();');
+  if (u.ser) add('  Serial.begin(9600);');
+  if (u.dist) add('  pinMode(7, OUTPUT); pinMode(8, INPUT);');
+  add('}');
+  add('void loop() {');
+  const lineOf = [];
+  list.forEach((b, i) => { lineOf[i] = L.length; add('  '.repeat(info[i].d + 1) + BDEF[b.k].code(b.v, info[i].d), i); });
+  if (!list.length) add('  // blok ekle: soldaki BLOKLAR');
+  add('}');
+  if (u.dist) { add(''); add('long mesafeOlc() { // TRIG = 7, ECHO = 8'); add('  digitalWrite(7, HIGH); delayMicroseconds(10);'); add('  digitalWrite(7, LOW);'); add('  return pulseIn(8, HIGH) * 0.034 / 2;'); add('}'); }
+  if (u.temp) { add(''); add('float sicaklikOku() { // LM35 → A1'); add('  return analogRead(A1) * 500.0 / 1023;'); add('}'); }
+  return { lines: L, of, lineOf, u };
+}
+
+// --- Yorumlayıcı (karttaki işlemci)
+const vm = { pc: 0, wait: 0, cnt: {}, pins: {}, servo: null, lcd: ['', ''], log: [], cur: -1, info: [] };
+const BP = { id: 'blok', name: 'Blok Kodum', code: ['void loop() { }'], blocks: true,
+  serial: () => vm.log.at(-1) || 'Program çalışıyor…',
+  step: (c, dt) => vmStep(c, dt) };
+function vmReset() { Object.assign(vm, { pc: 0, wait: 0, cnt: {}, pins: { PD13: 0, PD9: 0, PD10: 0, PD11: 0 }, servo: null, lcd: ['', ''], log: [], cur: -1, info: kbLink(kb.up) }); }
+function vmStep(c, dt) {
+  const P = kb.up; if (!P.length) return;
+  vm.wait -= dt * 1000; if (vm.wait > 0) return;
+  vm.wait = Math.max(vm.wait, -60);
+  for (let ops = 0; ops < 300; ops++) {
+    if (vm.pc >= P.length) vm.pc = 0;
+    const b = P[vm.pc], inf = vm.info[vm.pc]; vm.cur = vm.pc;
+    switch (b.k) {
+      case 'dw': vm.pins['PD' + b.v[0]] = b.v[1] === 'HIGH' ? 1 : 0; vm.pc++; break;
+      case 'aw': vm.pins['PD' + b.v[0]] = b.v[1] === 'A0' ? (c.a0 ?? Math.random() * 1023) / 1023 : b.v[1] / 255; vm.pc++; break;
+      case 'servo': vm.servo = b.v[0] === 'A0' ? (c.a0 ?? Math.random() * 1023) / 1023 * 180 : b.v[0]; vm.pc++; break;
+      case 'wait': vm.wait += b.v[0]; vm.pc++; if (vm.wait > 0) return; break;
+      case 'rep': vm.cnt[vm.pc] = b.v[0]; vm.pc++; break;
+      case 'if': vm.pc = COND[b.v[0]].f(c) ? vm.pc + 1 : (inf.els ?? inf.end ?? P.length - 1) + 1; break;
+      case 'else': vm.pc = (inf.end ?? vm.pc) + 1; break;
+      case 'end': { const h = inf.h; if (h != null && P[h].k === 'rep' && --vm.cnt[h] > 0) vm.pc = h + 1; else vm.pc++; break; }
+      case 'lcd': vm.lcd[b.v[0]] = WHAT[b.v[1]].v(c).slice(0, 16); vm.pc++; break;
+      case 'ser': vm.log.push(WHAT[b.v[0]].v(c)); if (vm.log.length > 40) vm.log.shift(); vm.pc++; break;
+      default: vm.pc++;
+    }
+  }
+}
+
+function kbUpload(quiet = false) {
+  if (!kb.prog.length) { setStatus('Program boş: önce soldaki BLOKLAR panelinden blok ekle', 4); blip(200, 0.12, 'sawtooth', 0.05); return false; }
+  kb.up = kb.prog.map(b => ({ k: b.k, v: [...b.v] }));
+  const gen = kbGen(kb.up), u = gen.u;
+  BP.code = gen.lines; BP.gen = gen;
+  BP.d13 = u.pins.has(13) ? () => vm.pins.PD13 > 0.5 : undefined;
+  const pw = [9, 10, 11].filter(p => u.pins.has(p));
+  BP.pins = pw.length ? () => Object.fromEntries(pw.map(p => ['PD' + p, vm.pins['PD' + p] || 0])) : undefined;
+  BP.servo = u.servo ? () => vm.servo ?? 90 : undefined;
+  BP.sonar = u.dist;
+  BP.lcd = u.lcd ? () => vm.lcd : undefined;
+  vmReset();
+  prog = BP; progStart = performance.now(); progBtn.setText('PROGRAM: Blok Kodum  ▸'); dirty = true; codeKey = ''; serialT = 0;
+  kb.mod = false; kb.ver++;
+  if (!quiet) { setStatus('Kod karta yüklendi ve çalışıyor!', 3); chord([660, 880]); burst(DEV.localToWorld(new V3(0, 0.05, 0)), [0x5eead4, 0xfde68a], 18, 0.6); }
+  return true;
+}
+function kbSet(list, upload = false) { kb.prog = list.map(b => ({ k: b.k, v: [...b.v] })); kb.sel = kb.prog.length - 1; kbChanged(); if (upload) kbUpload(true); }
+function kbChanged() { kb.ver++; if (prog === BP) kb.mod = true; kbChips(); }
+function kbAdd(type) {
+  const at = kb.sel >= 0 ? kb.sel + 1 : kb.prog.length;
+  const items = type === 'ifelse' ? [B('if'), B('else'), B('end')] : BDEF[type].open ? [B(type), B('end')] : [B(type)];
+  const next = [...kb.prog]; next.splice(at, 0, ...items);
+  if (kbDepth(next) > 3) { setStatus('En fazla 3 kat iç içe blok koyabilirsin', 3); blip(200, 0.12, 'sawtooth', 0.05); return; }
+  if (next.length > 40) { setStatus('Program çok uzun (en fazla 40 satır)', 3); return; }
+  kb.prog = next; kb.sel = at; kbChanged();
+  setStatus(`Eklendi: ${BDEF[items[0].k].tr(items[0].v)}${BDEF[type === 'ifelse' ? 'if' : type].open ? '  ·  içine blok eklemek için bu bloğu seçili bırak' : ''}`, 4);
+}
+function kbRange(i) { const inf = kbLink(kb.prog)[i]; return BDEF[kb.prog[i].k].open ? [i, inf.end ?? i] : [i, i]; }
+function kbHeader(i) { const b = kb.prog[i]; if (b && (b.k === 'else' || b.k === 'end')) return kbLink(kb.prog)[i].h ?? -1; return i; }
+function kbDelete() {
+  const i = kbHeader(kb.sel); if (i < 0 || i >= kb.prog.length) { setStatus('Önce listeden silinecek bloğa dokun', 3); return; }
+  const inf = kbLink(kb.prog)[i], drop = new Set([i, inf.els, inf.end].filter(x => x != null));
+  kb.prog = kb.prog.filter((_, j) => !drop.has(j)); kb.sel = Math.min(i, kb.prog.length - 1);
+  blip(300, 0.08, 'sawtooth', 0.05); kbChanged();
+}
+function kbMove(dir) {
+  const b = kb.prog[kb.sel];
+  if (!b) { setStatus('Önce listeden taşınacak bloğa dokun', 3); return; }
+  if (b.k === 'else' || b.k === 'end') { setStatus("'son' ve 'değilse' satırları bloğuyla birlikte taşınır: bloğun başını seç", 4); return; }
+  const [s, e] = kbRange(kb.sel), next = [...kb.prog];
+  if (dir < 0) { if (s === 0) return; const x = next.splice(s - 1, 1)[0]; next.splice(e, 0, x); }
+  else { if (e >= next.length - 1) return; const x = next.splice(e + 1, 1)[0]; next.splice(s, 0, x); }
+  if (kbDepth(next) > 3) { setStatus('En fazla 3 kat iç içe blok koyabilirsin', 3); return; }
+  kb.prog = next; kb.sel = s + dir; blip(600, 0.03); kbChanged();
+}
+function kbCycle(pi) {
+  const b = kb.prog[kb.sel]; if (!b) return;
+  const opts = BDEF[b.k].params[pi][1], k = opts.indexOf(b.v[pi]);
+  b.v[pi] = opts[(k + 1) % opts.length]; kbChanged();
+}
+
+// --- KOD PANOSU (3B)
+const KB_W = 1.36, KB_H = 1.36 * 1160 / 2400, KPX = 2400 / 1.36;
+const kbTex = canvasTex(2400, 1160, () => {});
+const kbG = new THREE.Group(); kbG.position.set(-0.36, 1.57, -1.1); kbG.lookAt(-0.2, 1.45, 0.4); scene.add(kbG);
+kbG.add(new THREE.Mesh(new THREE.PlaneGeometry(KB_W, KB_H), new THREE.MeshBasicMaterial({ map: kbTex, transparent: true })));
+const kpos = (px, py, z = 0.01) => new V3(px / KPX - KB_W / 2, KB_H / 2 - py / KPX, z);
+const kbPal = {};
+KPAL.forEach((k, i) => {
+  const d = BDEF[k === 'ifelse' ? 'if' : k], col = new THREE.Color(d.color).getHex();
+  const b = uiButton(k === 'ifelse' ? 'EĞER / DEĞİLSE' : d.label, col, () => kbAdd(k), 0.22, 0.034);
+  b.position.copy(kpos(250, 150 + i * 78)); kbG.add(b); kbPal[k] = b;
+});
+const kbClr = uiButton('TEMİZLE', 0x3f3f46, () => { kb.prog = []; kb.sel = -1; kbChanged(); }, 0.22, 0.034); kbClr.position.copy(kpos(250, 880)); kbG.add(kbClr);
+const kbUp = uiButton('YÜKLE ▶  KARTA', 0x15803d, () => kbUpload(), 0.22, 0.06); kbUp.position.copy(kpos(250, 1010)); kbG.add(kbUp);
+const LIST = { x0: 530, x1: 1370, y0: 135, y1: 840, rh: 64 };
+const kbList = new THREE.Mesh(new THREE.PlaneGeometry((LIST.x1 - LIST.x0) / KPX, (LIST.y1 - LIST.y0) / KPX), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+kbList.position.copy(kpos((LIST.x0 + LIST.x1) / 2, (LIST.y0 + LIST.y1) / 2, 0.004)); kbG.add(kbList);
+addTarget(kbList, 'ui', { onClick: (h) => {
+  if (!h) return;
+  const lp = kbList.worldToLocal(h.point.clone()), py = (LIST.y1 - LIST.y0) / 2 - lp.y * KPX;
+  const i = Math.floor(py / LIST.rh) + kb.scroll;
+  kb.sel = i < kb.prog.length ? i : -1; blip(700, 0.03); kb.ver++; kbChips();
+}, onHover: () => {} });
+const kbChipBtns = [0, 1].map(pi => { const b = uiButton('', 0x334155, () => kbCycle(pi), 0.205, 0.04); b.position.copy(kpos(pi ? 1162 : 738, 900)); kbG.add(b); return b; });
+const kbTool = [['▲ YUKARI', () => kbMove(-1)], ['▼ AŞAĞI', () => kbMove(1)], ['SİL', () => kbDelete()]].map(([t, f], i) => {
+  const b = uiButton(t, i === 2 ? 0x9f1239 : 0x334155, f, 0.135, 0.04); b.position.copy(kpos(530 + 140 + i * 290, 1000)); kbG.add(b); return b;
+});
+function kbChips() {
+  const b = kb.prog[kb.sel], ps = b ? BDEF[b.k].params : [];
+  kbChipBtns.forEach((c, pi) => { c.visible = !!ps[pi]; if (ps[pi]) { const v = b.v[pi]; c.setText(`${ps[pi][0]}: ${b.k === 'if' ? COND[v].tr : b.k === 'wait' ? v + ' ms' : (b.k === 'lcd' || b.k === 'ser') && WHAT[v] ? WHAT[v].tr : v === 'A0' ? "A0'dan" : v}  ▸`); } });
+}
+const CTOK = /(\/\/.*$|"[^"]*"|\b\d+(?:\.\d+)?\b|\b(?:HIGH|LOW|OUTPUT|INPUT)\b|\b(?:void|int|long|float|for|if|else|return)\b|#include|\b(?:digitalWrite|delay|delayMicroseconds|analogRead|analogWrite|map|pulseIn|pinMode|write|print|println|attach|begin|init|backlight|setCursor|mesafeOlc|sicaklikOku|renkHesapla|loop|setup)\b)/;
+function codeLine(g, l, x, y) {
+  for (const tok of l.split(CTOK)) {
+    if (!tok) continue;
+    g.fillStyle = tok.startsWith('//') ? '#64748b' : /^(void|int|long|float|for|if|else|return|#include)$/.test(tok) ? '#c792ea' : tok === 'HIGH' ? '#f87171' : /^(LOW|OUTPUT|INPUT)$/.test(tok) ? '#60a5fa'
+      : /^\d/.test(tok) ? '#f78c6c' : tok.startsWith('"') ? '#c3e88d' : CTOK.test(tok) ? '#82aaff' : '#e2e8f0';
+    g.fillText(tok, x, y); x += g.measureText(tok).width;
+  }
+}
+let kbKey = '', kbSerial = '';
+function kbDraw() {
+  const running = prog === BP, cur = running && !kb.mod ? vm.cur : -1;
+  const key = [kb.ver, cur, kbSerial, prog.id, kb.mod].join('|');
+  if (key === kbKey) return; kbKey = key;
+  const g = kbTex.canvas.getContext('2d'), W = 2400, H = 1160;
+  g.clearRect(0, 0, W, H);
+  g.fillStyle = 'rgba(9,14,20,.96)'; rr(g, 0, 0, W, H, 36); g.fill();
+  g.strokeStyle = 'rgba(94,234,212,.4)'; g.lineWidth = 4; rr(g, 2, 2, W - 4, H - 4, 36); g.stroke();
+  // başlıklar
+  g.fillStyle = '#5eead4'; g.font = 'bold 44px system-ui'; g.fillText('BLOKLAR', 40, 80);
+  g.fillStyle = '#94a3b8'; g.font = '24px system-ui'; g.fillText('dokun → seçili bloğun altına eklenir', 40, 112);
+  g.fillStyle = '#fbbf24'; g.font = 'bold 44px system-ui'; g.fillText('PROGRAMIM  · loop()', LIST.x0, 80);
+  const st = running && !kb.mod ? ['KARTTA ÇALIŞIYOR', '#22c55e'] : running && kb.mod ? ['DEĞİŞTİ → YÜKLE', '#f97316'] : kb.prog.length ? ['YÜKLENMEDİ → YÜKLE', '#f97316'] : ['BOŞ', '#64748b'];
+  g.font = 'bold 24px system-ui'; const sw = g.measureText(st[0]).width + 30;
+  g.fillStyle = st[1]; rr(g, LIST.x1 - sw, 52, sw, 40, 20); g.fill(); g.fillStyle = '#05080b'; g.fillText(st[0], LIST.x1 - sw + 15, 81);
+  // blok listesi
+  g.fillStyle = 'rgba(255,255,255,.04)'; rr(g, LIST.x0 - 10, LIST.y0 - 10, LIST.x1 - LIST.x0 + 20, LIST.y1 - LIST.y0 + 20, 20); g.fill();
+  const info = kbLink(kb.prog), rows = Math.floor((LIST.y1 - LIST.y0) / LIST.rh);
+  const focus = cur >= 0 ? cur : kb.sel;
+  if (focus >= 0) { if (focus < kb.scroll) kb.scroll = focus; if (focus >= kb.scroll + rows) kb.scroll = focus - rows + 1; }
+  kb.scroll = Math.max(0, Math.min(kb.scroll, Math.max(0, kb.prog.length - rows)));
+  if (!kb.prog.length) {
+    g.fillStyle = '#64748b'; g.font = '30px system-ui';
+    wrap(g, "Program boş. Soldaki BLOKLAR'dan birine dokunarak başla. Örnek: PİN YAZ → BEKLE → PİN YAZ (LOW) → BEKLE = yanıp sönen LED!", LIST.x0 + 20, LIST.y0 + 50, LIST.x1 - LIST.x0 - 40, 42);
+  }
+  for (let r = 0; r < rows; r++) {
+    const i = r + kb.scroll, b = kb.prog[i]; if (!b) break;
+    const d = BDEF[b.k], y = LIST.y0 + r * LIST.rh, x = LIST.x0 + 46 + info[i].d * 44, tok = b.k === 'else' || b.k === 'end';
+    for (let k = 0; k < info[i].d; k++) { g.fillStyle = 'rgba(148,163,184,.25)'; g.fillRect(LIST.x0 + 58 + k * 44, y, 6, LIST.rh); }
+    g.fillStyle = tok ? 'rgba(71,85,105,.55)' : d.color; rr(g, x, y + 4, LIST.x1 - x - 6, LIST.rh - 8, 12); g.fill();
+    if (b.k === 'else') { g.fillStyle = d.color; rr(g, x, y + 4, 14, LIST.rh - 8, 6); g.fill(); }
+    if (i === kb.sel) { g.strokeStyle = '#fff'; g.lineWidth = 5; rr(g, x - 3, y + 1, LIST.x1 - x, LIST.rh - 2, 14); g.stroke(); }
+    g.fillStyle = tok ? '#cbd5e1' : '#fff'; g.font = `${tok ? '' : 'bold '}34px system-ui`;
+    g.fillText(d.tr(b.v), x + (tok ? 26 : 16), y + 44);
+    g.fillStyle = '#475569'; g.font = '22px Menlo, monospace'; g.textAlign = 'right'; g.fillText(String(i + 1), LIST.x0 + 34, y + 41); g.textAlign = 'left';
+    if (i === cur) { g.fillStyle = '#fde047'; g.beginPath(); g.moveTo(LIST.x0 + 34, y + 16); g.lineTo(LIST.x0 + 34, y + 48); g.lineTo(LIST.x0 + 50, y + 32); g.fill(); }
+  }
+  if (kb.prog.length > rows) { g.fillStyle = '#94a3b8'; g.font = '22px system-ui'; g.textAlign = 'right'; g.fillText(`${kb.scroll + 1}–${Math.min(kb.prog.length, kb.scroll + rows)} / ${kb.prog.length}`, LIST.x1, LIST.y1 + 36); g.textAlign = 'left'; }
+  const sb = kb.prog[kb.sel];
+  g.fillStyle = '#94a3b8'; g.font = '24px system-ui';
+  g.fillText(sb ? (BDEF[sb.k].params.length ? 'Seçili bloğun ayarları (dokun → değiştir):' : "Bu satır bloğunun parçası: bloğun başını seçersen ayarlarını görürsün") : 'Bir bloğa dokunarak seç: ayarları burada çıkar', LIST.x0, 870);
+  // kod
+  const X = 1410, cw = W - X - 30;
+  g.fillStyle = '#0f1419'; rr(g, X, 30, cw, 790, 20); g.fill();
+  g.fillStyle = '#1b2430'; rr(g, X, 30, cw, 62, 20); g.fill();
+  g.fillStyle = '#5eead4'; g.font = 'bold 32px system-ui'; g.fillText(running || prog.id === 'off' ? 'ARDUINO KODU · blok_kodum.ino' : `HAZIR PROGRAM · ${prog.id}.ino`, X + 24, 72);
+  const gen = running ? BP.gen : prog.id === 'off' || !prog.code ? kbGen(kb.prog) : { lines: prog.code, of: [], lineOf: [] };
+  const live = running && !kb.mod ? gen : running ? kbGen(kb.prog) : gen;
+  const lh = 38, maxL = Math.floor((800 - 120) / lh);
+  const hl = cur >= 0 ? live.lineOf[cur] : (kb.sel >= 0 && live.lineOf ? live.lineOf[kb.sel] : -1);
+  let top = 0; if (hl >= 0 && live.lines.length > maxL) top = Math.max(0, Math.min(live.lines.length - maxL, hl - Math.floor(maxL / 2)));
+  g.font = '28px Menlo, monospace';
+  for (let n = 0; n < maxL; n++) {
+    const li = top + n, l = live.lines[li]; if (l == null) break;
+    const y = 130 + n * lh, bi = live.of[li];
+    if (li === hl) { g.fillStyle = cur >= 0 ? 'rgba(253,224,71,.22)' : 'rgba(255,255,255,.10)'; g.fillRect(X + 6, y - 29, cw - 12, lh); }
+    if (bi != null && bi >= 0 && kb.prog[bi]) { g.fillStyle = BDEF[(running && !kb.mod ? kb.up : kb.prog)[bi]?.k]?.color || '#475569'; g.fillRect(X + 10, y - 27, 8, lh - 4); }
+    g.fillStyle = '#475569'; g.textAlign = 'right'; g.fillText(String(li + 1), X + 66, y); g.textAlign = 'left';
+    codeLine(g, l, X + 84, y);
+  }
+  if (live.lines.length > maxL) { g.fillStyle = '#64748b'; g.font = '22px system-ui'; g.textAlign = 'right'; g.fillText(`satır ${top + 1}–${Math.min(live.lines.length, top + maxL)} / ${live.lines.length}`, X + cw - 20, 812); g.textAlign = 'left'; }
+  // seri monitör
+  g.fillStyle = '#05080b'; rr(g, X, 845, cw, 285, 20); g.fill();
+  g.fillStyle = '#1b2430'; rr(g, X, 845, cw, 52, 20); g.fill();
+  g.fillStyle = '#5eead4'; g.font = 'bold 28px system-ui'; g.fillText('SERİ MONİTÖR', X + 24, 882);
+  g.fillStyle = '#a7f3d0'; g.font = '26px Menlo, monospace';
+  const sl = running && vm.log.length ? vm.log.slice(-6) : [kbSerial];
+  sl.forEach((s, i) => g.fillText('> ' + s, X + 24, 935 + i * 32));
+  kbTex.needsUpdate = true;
+}
+
+// --- MOD SEÇİMİ
+const modeTex = canvasTex(1800, 1000, (g, W, H) => {
+  g.fillStyle = 'rgba(9,14,20,.96)'; rr(g, 0, 0, W, H, 50); g.fill();
+  g.strokeStyle = 'rgba(94,234,212,.5)'; g.lineWidth = 5; rr(g, 3, 3, W - 6, H - 6, 50); g.stroke();
+  g.textAlign = 'center'; g.fillStyle = '#5eead4'; g.font = 'bold 76px system-ui'; g.fillText('Nasıl çalışmak istersin?', W / 2, 115);
+  g.fillStyle = '#94a3b8'; g.font = '34px system-ui'; g.fillText('Modu istediğin zaman eğitmen panelinin üstündeki MOD düğmesiyle değiştirebilirsin.', W / 2, 172);
+  [[450, '#0e7490', 'Kodsuz', ['Devre kurmayı öğren', 'Hazır programlarla çalıştır', 'Program ne yapıyor, düz Türkçe', '12 elektronik dersi']],
+   [1350, '#7c3aed', 'Kod blokları + gerçek Arduino kodu', ['Kendi programını bloklarla yaz', 'Her blok bir kod satırına dönüşür', 'Çalışan satırı canlı izle', '8 kodlama dersi']]].forEach(([x, c, sub, items]) => {
+    g.fillStyle = 'rgba(255,255,255,.05)'; rr(g, x - 400, 230, 800, 720, 36); g.fill();
+    g.fillStyle = c; g.font = 'bold 36px system-ui'; g.fillText(sub, x, 470);
+    g.fillStyle = '#e2e8f0'; g.font = '36px system-ui'; items.forEach((t, i) => g.fillText('✓ ' + t, x, 560 + i * 80));
+  });
+  g.textAlign = 'left';
+});
+const modeG = new THREE.Group(); modeG.position.set(0.05, 1.5, -0.95); modeG.lookAt(0, 1.55, 0.4); scene.add(modeG);
+modeG.add(new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.5), new THREE.MeshBasicMaterial({ map: modeTex, transparent: true })));
+const modeE = uiButton('ELEKTRONİK', 0x0e7490, () => setAppMode('elek'), 0.36, 0.075); modeE.position.set(-0.225, 0.07, 0.012); modeG.add(modeE);
+const modeK = uiButton('YAZILIM + ELEKTRONİK', 0x7c3aed, () => setAppMode('kod'), 0.36, 0.075); modeK.position.set(0.225, 0.07, 0.012); modeG.add(modeK);
+modeG.renderOrder = 5; modeG.visible = false;
+function setAppMode(m) {
+  appMode = m; try { localStorage.setItem('atolye-mod', m); } catch (e) {}
+  modeG.visible = false;
+  kbG.visible = m === 'kod'; codeScreen.visible = m !== 'kod';
+  modeBtn.setText(m === 'kod' ? 'MOD: YAZILIM + ELEKTRONİK  ⇄' : 'MOD: ELEKTRONİK  ⇄');
+  loadProgress(); clearAll(true); setProgram('off'); kb.prog = []; kb.sel = -1; kb.up = []; kbChanged();
+  codeKey = ''; kbKey = ''; setMode('menu');
+  setStatus(m === 'kod' ? 'YAZILIM + ELEKTRONİK modu: arkadaki KOD panosunda bloklarla program yaz!' : 'ELEKTRONİK modu: devre kur, hazır programları PROGRAM düğmesiyle seç', 5);
+  chord([523, 784]);
+}
+function openModeChooser() { modeG.visible = true; botSay('Bir mod seç!', 'Önce nasıl çalışmak istediğini seç: kodsuz elektronik mi, yoksa kod bloklarıyla yazılım artı elektronik mi?'); }
+
+// =====================================================================
 //  EĞİTMEN: sıfırdan dersler
 // =====================================================================
 const anyColTo = pin => { for (let c = 0; c < NC; c++) if (same(`0:${c}`, pin) || same(`5:${c}`, pin)) return true; return false; };
@@ -1504,10 +1822,101 @@ const LESSONS = [
       { t: 'Gerçek hayatta', d: 'Fanlar, robot tekerlekleri, pompalar ve drone pervaneleri böyle sürülür.', why: "Gerçek devrede motora ters paralel bir diyot (1N4007) da eklenir: motor durunca bobin ters bir gerilim darbesi üretir, diyot bunu güvenle söndürür. İki yöne döndürmek için L298N ya da TB6612 gibi bir motor sürücü (H köprüsü) kullanılır.", next: true },
     ] },
 ];
-let progress = []; try { progress = JSON.parse(localStorage.getItem('atolye-ders') || '[]'); } catch (e) {}
+
+// ---------- YAZILIM + ELEKTRONİK dersleri
+const upNow = () => prog === BP && !kb.mod;
+const kbSigs = (list) => list.map(sigOf);
+const kbMatch = (list, pat) => { const s = kbSigs(list); return s.length === pat.length && pat.every((p, i) => s[i] === p || s[i].startsWith(p + ':')); };
+const hasUp = (sig) => prog === BP && kb.up.some(b => sigOf(b) === sig);
+function ifShape(list, cond, thenSig, elseSig) {
+  const info = kbLink(list);
+  return list.some((b, i) => {
+    if (b.k !== 'if' || b.v[0] !== cond || info[i].els == null || info[i].end == null) return false;
+    const th = list.slice(i + 1, info[i].els).map(sigOf), el = list.slice(info[i].els + 1, info[i].end).map(sigOf);
+    return th.includes(thenSig) && el.includes(elseSig);
+  });
+}
+const LED13 = () => { placePart('res', '2', 3); placePart('ledR', '3', 7); addWire('PD13', '0:3'); addWire('4:8', 'PGND'); };
+const POTA0 = () => { placePart('pot', '1', 24); addWire('P5V', '0:24'); addWire('0:26', 'PGND2'); addWire('0:25', 'PA0'); };
+const BLINK = (ms = 500) => [B('dw', 13, 'HIGH'), B('wait', ms), B('dw', 13, 'LOW'), B('wait', ms)];
+const CODE_LESSONS = [
+  { name: 'Kod blokları ile tanışma', learned: ['setup() bir kez, loop() sonsuza kadar çalışır', 'Her blok bir kod satırıdır', 'YÜKLE programı karta gönderir', 'Seri monitör karttan gelen mesajları gösterir'],
+    steps: [
+      { t: 'Yazılım + Elektronik', d: "Bu modda devreyi kurmakla kalmayıp onu yöneten programı da sen yazacaksın. Arkadaki büyük KOD panosuna bak: solda BLOKLAR, ortada PROGRAMIM, sağda bloklardan oluşan gerçek ARDUINO KODU var.", why: 'Blokla yazınca yazım hatası yapamazsın, ama sağda gerçek C++ kodunu da görürsün. Böylece hem programın mantığını hem de gerçek yazımını aynı anda öğrenirsin.', next: true, kt: () => [kbG] },
+      { t: 'setup() ve loop()', d: 'Her Arduino programının iki bölümü vardır. setup() kart açılınca BİR KEZ çalışır ve pinleri hazırlar. loop() ise sonsuza kadar tekrar tekrar çalışır.', why: "Senin eklediğin bloklar loop()'un içine girer. setup() kısmını kod üreteci senin için yazar: örneğin PİN YAZ 13 kullanırsan oraya pinMode(13, OUTPUT) ekler.", next: true },
+      { t: 'İlk bloğunu ekle', d: "Soldaki BLOKLAR'dan BEKLE (delay) bloğuna dokun. PROGRAMIM listesine eklenecek ve sağdaki kodda delay(500); satırı belirecek.", why: "Bloğun rengi, sağdaki kodda o bloğa ait satırın yanında da görünür. Hangi bloğun hangi satır olduğunu böyle takip edersin.", check: () => kb.prog.some(b => b.k === 'wait'), auto: () => kbSet([...kb.prog, B('wait')]), kt: () => [kbPal.wait] },
+      { t: 'Ayarını değiştir', d: "Listede BEKLE bloğu seçili (beyaz çerçeve). Altındaki 'SÜRE: 500 ms' düğmesine dokunarak süreyi 1000 ms yap.", why: 'Her bloğun ayarları vardır: pin numarası, süre, açı gibi. Bir bloğa dokunarak seçersin, ayar düğmeleriyle değiştirirsin. ▲ ▼ ile taşır, SİL ile silersin.', check: () => kb.prog.some(b => b.k === 'wait' && b.v[0] === 1000), auto: () => { const b = kb.prog.find(x => x.k === 'wait'); if (b) b.v[0] = 1000; else kb.prog.push(B('wait', 1000)); kb.sel = kb.prog.findIndex(x => x.k === 'wait'); kbChanged(); }, kt: () => [kbChipBtns[0]] },
+      { t: 'Karta yükle', d: 'Şimdi YÜKLE ▶ KARTA düğmesine bas. Program karta gider ve çalışır; çalışan satır sağdaki kodda sarıyla parlar.', why: "Gerçekte de Arduino IDE'de Yükle düğmesine basınca kod derlenir ve USB kablosuyla karta gönderilir. Programı değiştirirsen yeniden yüklemen gerekir.", check: () => upNow(), auto: () => kbUpload(), kt: () => [kbUp] },
+      { t: 'Seri monitör', d: 'Sağ alttaki SERİ MONİTÖR, kartın bilgisayara gönderdiği mesajları gösterir. SERİ MONİTÖR bloğuyla oraya değer yazdırabilirsin.', why: 'Seri monitör programcının en iyi arkadaşıdır: sensör ne okuyor, kod nereye girdi, hepsini oradan görürsün. Hata ayıklamanın (debug) ilk adımı budur.', next: true },
+    ] },
+  { name: 'İlk kodun: LED yak', learned: ['digitalWrite(pin, HIGH) pine 5V verir', 'LOW = 0V: akım durur', 'pinMode setup() içinde yazılır', 'Kodun çalışması için devre de doğru olmalı'],
+    steps: [
+      { t: "D13'ü breadboard'a getir", d: "Önce devre! KABLO aracını seç (0). Kartın D13 pininden breadboard'da parlayan a4 deliğine kablo çek.", why: "Bu kez LED'i 5V'a değil D13'e bağlıyoruz. Böylece LED'e giden gerilimi kod açıp kapatabilecek.", gw: [['PD13', '0:3']], check: () => anyColTo('PD13'), auto: () => ensureWire('PD13', '0:3') },
+      { t: 'Direnci tak', d: 'DİRENÇ aracını seç (4) ve c4 deliğine dokun.', why: 'Kod D13\'e 5V verdiğinde akımı 220Ω direnç sınırlayacak. Pinler en fazla ~20 mA verebilir; direnç hem LED\'i hem de kartı korur.', g: { type: 'res', row: '2', c: 3 }, check: () => partsT('res').some(r => r.legs.some(l => same(l, 'PD13'))), auto: () => ensurePart('res', '2', 3) },
+      { t: "LED'i tak", d: "KIRMIZI LED'i seç (2) ve d8 deliğine dokun.", why: "LED'in + (uzun) bacağı direnç tarafına gelir.", g: { type: 'ledR', row: '3', c: 7 }, check: () => leds().some(l => resNonPowerLegs().some(x => same(x, anode(l)))), hint: () => revHint(() => leds().some(l => resNonPowerLegs().some(x => same(x, cathode(l))))), auto: () => ensurePart('ledR', '3', 7) },
+      { t: "GND'ye bağla", d: 'KABLO ile e9 deliğinden GND pinine bağlan.', why: "Devre hazır ama LED yanmıyor, çünkü D13 şu an 0V. Onu açacak kodu yazmamız lazım!", gw: [['4:8', 'PGND']], check: () => leds().some(l => same(cathode(l), 'PGND')), auto: () => ensureWire('4:8', 'PGND') },
+      { t: 'PİN YAZ bloğu', d: "BLOKLAR'dan PİN YAZ'a dokun. Varsayılan ayarı zaten 'Pin 13 → HIGH'.", why: "Sağda iki satır belirdi: setup() içinde pinMode(13, OUTPUT) ve loop() içinde digitalWrite(13, HIGH). İlki pini çıkış yapar, ikincisi ona 5V verir.", check: () => kb.prog.some(b => sigOf(b) === 'dw:13:HIGH'), auto: () => kbSet([B('dw', 13, 'HIGH')]), kt: () => [kbPal.dw] },
+      { t: 'Yükle!', d: "YÜKLE ▶ KARTA düğmesine bas ve LED'e bak.", why: 'HIGH = 5V. Akım D13\'ten direnç ve LED üzerinden GND\'ye akar, LED yanar. Kartın üstündeki L LED\'i de D13\'e bağlı olduğu için o da yanar.', check: () => upNow() && hasUp('dw:13:HIGH') && litNow > 0, auto: () => kbUpload(), kt: () => [kbUp] },
+      { t: 'Söndür', d: "Bloğu seç, DEĞER ayarını LOW yap ve yeniden YÜKLE.", why: 'LOW = 0V. Gerilim yoksa akım da yok, LED söner. Bilgisayarlar her şeyi böyle 1 (HIGH) ve 0 (LOW) ile yapar.', check: () => upNow() && hasUp('dw:13:LOW') && !hasUp('dw:13:HIGH') && litNow === 0, auto: () => kbSet([B('dw', 13, 'LOW')], true), kt: () => [kbChipBtns[1], kbUp] },
+    ] },
+  { name: 'Blink: yanıp sönen LED', learned: ['delay(ms) programı bekletir', 'Komutlar yukarıdan aşağı sırayla çalışır', 'Bekleme süresi yanıp sönme hızını belirler'], prefill: LED13,
+    steps: [
+      { t: 'Blink programını yaz', d: "Devreyi kurdum. Şu dört bloğu sırayla ekle: PİN YAZ (13 → HIGH), BEKLE 500, PİN YAZ (13 → LOW), BEKLE 500. İkinci PİN YAZ'ın DEĞER ayarını LOW yapmayı unutma!", why: 'Bilgisayar komutları yukarıdan aşağı sırayla çalıştırır. Bekleme olmasaydı LED saniyede binlerce kez yanıp sönerdi ve gözün bunu hiç fark etmezdi.', check: () => kbMatch(kb.prog, ['dw:13:HIGH', 'wait', 'dw:13:LOW', 'wait']), auto: () => kbSet(BLINK()), kt: () => [kbPal.dw, kbPal.wait] },
+      { t: 'Yükle ve izle', d: 'YÜKLE ▶ KARTA. Sağdaki kodda sarı satırı izle: kart hangi satırdaysa o parlıyor.', why: 'Sarı satır çoğunlukla delay(500) üzerinde durur, çünkü kart zamanının neredeyse tamamını beklerken geçirir. digitalWrite ise bir saniyenin milyonda biri kadar sürer.', check: () => upNow() && seen.toggles >= 3, auto: () => kbUpload(), kt: () => [kbUp] },
+      { t: 'Hızlandır', d: 'İki BEKLE bloğunun süresini 100 ms yap ve yeniden YÜKLE.', why: 'Süre kısalınca döngü daha hızlı döner: 100 + 100 = 200 ms, yani saniyede 5 kez yanıp söner.', check: () => upNow() && kb.up.filter(b => b.k === 'wait').length >= 2 && kb.up.filter(b => b.k === 'wait').every(b => b.v[0] <= 100) && seen.toggles >= 6, auto: () => kbSet(BLINK(100), true), kt: () => [kbChipBtns[0], kbUp] },
+      { t: 'Neden bekleme şart?', d: 'Bir BEKLE bloğunu SİL ile silip yüklersen ne olur? LED hep yanık ya da hep sönük görünür.', why: "Çünkü LED, bir sonraki komuta kadar yalnızca birkaç mikrosaniye açık kalır. Bu tür 'neden çalışmadı?' soruları programcılığın özüdür: kodu satır satır, kartın gözünden düşün.", next: true },
+    ] },
+  { name: 'Tekrarla: döngüler', learned: ['for döngüsü bir işi belirli sayıda tekrarlar', 'Blokların içine blok konabilir', 'Döngü sayacı: i = 0, 1, 2…'], prefill: LED13,
+    steps: [
+      { t: 'TEKRARLA bloğu', d: "TEKRARLA bloğunu ekle (3 kez). Seçili bırakıp blok eklersen içine girer: içine PİN YAZ (HIGH), BEKLE, PİN YAZ (LOW), BEKLE koy. Sürelere 200 ms yap.", why: 'for (int i = 0; i < 3; i++) satırı şunu söyler: i sıfırdan başlasın, her turda bir artsın, 3 olunca döngü bitsin. Yani içindekiler 3 kez çalışır.',
+        check: () => { const info = kbLink(kb.prog); return kb.prog.some((b, i) => b.k === 'rep' && info[i].end != null && (s => s.includes('dw:13:HIGH') && s.includes('dw:13:LOW') && s.filter(x => x.startsWith('wait')).length >= 2)(kb.prog.slice(i + 1, info[i].end).map(sigOf))); },
+        auto: () => kbSet([B('rep', 3), ...BLINK(200), B('end')]), kt: () => [kbPal.rep] },
+      { t: 'Ara ver', d: "Döngünün DIŞINA, 'son' satırının altına BEKLE ekle ve süresini 1000 ms yap. İpucu: 'son' satırını seçip BEKLE'ye dokun.", why: 'Böylece LED 3 kez hızlı yanıp söner, sonra 1 saniye durur. loop() bitince hepsi baştan başlar.',
+        check: () => { const info = kbLink(kb.prog); return kb.prog.some((b, i) => b.k === 'wait' && b.v[0] >= 1000 && info[i].d === 0 && kb.prog.slice(0, i).some(x => x.k === 'rep')); },
+        auto: () => kbSet([B('rep', 3), ...BLINK(200), B('end'), B('wait', 1000)]), kt: () => [kbPal.wait] },
+      { t: 'Yükle', d: 'YÜKLE ▶ KARTA ve izle: 3 hızlı yanıp sönme, sonra bir mola.', why: 'Sağdaki kodda sarı satırın for döngüsünün içinde 3 tur attığını, sonra delay(1000) satırına geçtiğini görebilirsin.', check: () => upNow() && kb.up.some(b => b.k === 'rep') && seen.toggles >= 6, auto: () => kbUpload(), kt: () => [kbUp] },
+      { t: 'Döngülerin gücü', d: "TEKRARLA'nın KEZ ayarını 5 ya da 10 yapıp dene. İç içe döngü de kurabilirsin.", why: 'Döngüler sayesinde aynı satırları 100 kez yazmak zorunda kalmazsın. Örneğin mors alfabesiyle SOS: 3 kısa, 3 uzun, 3 kısa sinyal. Üç TEKRARLA bloğuyla yazılabilir!', next: true },
+    ] },
+  { name: 'Eğer: karar veren kod', learned: ['if (koşul) { … } else { … }', 'analogRead(A0) 0–1023 arası değer verir', 'Sensöre göre karar veren devreler'], prefill: () => { LED13(); POTA0(); },
+    steps: [
+      { t: 'Devreyi tanı', d: "Devreyi kurdum: D13'te LED, A0'da potansiyometre. Potun orta bacağı 0–5V arası gerilim verir.", why: 'analogRead(A0) bu gerilimi 0 ile 1023 arasında bir sayıya çevirir: 0V → 0, 2,5V → yaklaşık 512, 5V → 1023.', hl: ['PA0', 'PD13'], next: true },
+      { t: 'EĞER / DEĞİLSE', d: "EĞER / DEĞİLSE bloğunu ekle (koşul: A0 > 512). EĞER satırının altına PİN YAZ (13 → HIGH), 'değilse' satırının altına PİN YAZ (13 → LOW) koy.", why: "Koşul doğruysa ilk kısım, yanlışsa 'değilse' kısmı çalışır. 512, 1023'ün yaklaşık yarısıdır: düğme yarıdan fazla çevrilince LED yanar.",
+        check: () => ifShape(kb.prog, 'a0hi', 'dw:13:HIGH', 'dw:13:LOW'), auto: () => kbSet([B('if', 'a0hi'), B('dw', 13, 'HIGH'), B('else'), B('dw', 13, 'LOW'), B('end')]), kt: () => [kbPal.ifelse] },
+      { t: 'Yükle ve çevir', d: 'YÜKLE ▶ KARTA, sonra EL aracıyla potun düğmesini basılı tutarak iki yöne çevir.', why: 'Kod her turda A0\'ı yeniden okur ve karar verir. Saniyede binlerce kez! Bu yüzden düğmeyi çevirdiğin an LED tepki verir.', check: () => upNow() && kb.up.some(b => b.k === 'if') && seen.toggles >= 2, auto: () => { kbUpload(); setTool('hand'); potAuto = 3; }, kt: () => [kbUp] },
+      { t: 'Değeri gör', d: "Listenin en altına SERİ MONİTÖR bloğu (A0) ve BEKLE 100 ms ekle, yeniden YÜKLE ve seri monitörü izleyerek potu çevir.", why: 'Seri.println(analogRead(A0)) sayesinde kartın ne okuduğunu görürsün. Bir sensörün eşik değerini (burada 512) bulmanın en kolay yolu budur.', check: () => upNow() && hasUp('ser:A0'), auto: () => kbSet([...kb.prog.filter(b => b.k !== 'ser'), B('ser', 'A0'), B('wait', 100)], true), kt: () => [kbPal.ser, kbUp] },
+    ] },
+  { name: 'PWM: parlaklığı kodla ayarla', learned: ['analogWrite(pin, 0–255) PWM üretir', 'Yalnızca ~ işaretli pinler PWM verebilir', 'analogRead / 4 → 0–255'], prefill: () => { placePart('res', '2', 13); placePart('ledG', '3', 17); addWire('PD9', '0:13'); addWire('4:18', 'PGND'); POTA0(); },
+    steps: [
+      { t: 'D9~ pini', d: 'Bu kez LED D9~ pinine bağlı, A0\'da yine pot var. ~ işareti o pinin PWM verebildiğini gösterir.', why: 'Dijital pin yalnızca 0V ya da 5V verebilir. PWM ise pini çok hızlı açıp kapatarak "arada bir" gerilim etkisi yaratır.', hl: ['PD9'], next: true },
+      { t: 'PWM YAZ', d: "PWM YAZ bloğunu ekle (pin 9), DEĞER ayarını 64 yap ve YÜKLE.", why: 'analogWrite(9, 64): pin zamanın yaklaşık %25\'inde açık, %75\'inde kapalı. Bu saniyede yüzlerce kez olduğu için gözün bunu sönük bir ışık olarak görür.', check: () => upNow() && hasUp('aw:9:64') && litNow > 0, auto: () => kbSet([B('aw', 9, 64)], true), kt: () => [kbPal.aw, kbUp] },
+      { t: 'Düğmeye bağla', d: "Bloğun DEĞER ayarını 'A0'dan' yap, YÜKLE ve potu çevir.", why: 'analogRead 0–1023 verir, analogWrite 0–255 ister. 4\'e bölünce aralıklar uyar: 1023 / 4 ≈ 255. Kodda analogRead(A0) / 4 yazdığını gör.', check: () => upNow() && hasUp('aw:9:A0') && seen.brMax - seen.brMin > 0.3, auto: () => { kbSet([B('aw', 9, 'A0')], true); setTool('hand'); potAuto = 3; }, kt: () => [kbChipBtns[1], kbUp] },
+    ] },
+  { name: 'Servo: kodla hareket', learned: ['Servo.h kütüphanesi hazır kod paketidir', 'servo.write(açı): 0–180°', 'Hareket için zaman tanımak gerekir'], prefill: () => { placePart('servo', '6', 20); addWire('5:20', 'PGND'); addWire('5:21', 'P5V'); addWire('5:22', 'PD9'); },
+    steps: [
+      { t: 'Servo programı', d: 'Servoyu bağladım (sinyal D9). Şu blokları ekle: SERVO AÇI 0°, BEKLE 1000, SERVO AÇI 180°, BEKLE 1000.', why: 'servo.write(açı) servoya hangi açıya gideceğini söyler. Servonun içindeki küçük devre motoru o açıya getirip orada tutar.', check: () => kbMatch(kb.prog, ['servo:0', 'wait', 'servo:180', 'wait']), auto: () => kbSet([B('servo', 0), B('wait', 1000), B('servo', 180), B('wait', 1000)]), kt: () => [kbPal.servo, kbPal.wait] },
+      { t: 'Yükle', d: 'YÜKLE ▶ KARTA ve servonun beyaz kolunu izle.', why: 'Bekleme olmasaydı servo 180°\'ye ulaşamadan 0°\'ye geri dönmesi istenirdi ve titreyip kalırdı. Motorların hareket etmek için zamana ihtiyacı vardır.', check: () => upNow() && seen.servoTravel > 300, auto: () => kbUpload(), kt: () => [kbUp] },
+      { t: 'Kütüphaneler', d: "Sağdaki koda bak: #include <Servo.h>, Servo servo; ve setup() içinde servo.attach(9) senin için eklendi.", why: 'Kütüphane, başkalarının yazıp paylaştığı hazır koddur. Servoyu sürmenin karmaşık zamanlamasını o halleder, sen sadece servo.write(90) dersin.', next: true },
+    ] },
+  { name: 'Proje: Akıllı park sensörü', learned: ['Sensör oku → karar ver → çıkış ver', 'Birden fazla parçayı tek programla yönetmek', 'Gerçek ürünler böyle tasarlanır'],
+    prefill: () => { placePart('sonar', '6', 8); addWire('5:8', 'P5V'); addWire('5:9', 'PD7'); addWire('5:10', 'PD8'); addWire('5:11', 'PGND2'); placePart('buz', '6', 15); addWire('PD13', '5:15'); addWire('7:17', 'PGND'); placePart('lcd', '0', 3); addWire('1:3', 'PGND'); addWire('1:4', 'P5V'); addWire('1:5', 'PA4'); addWire('1:6', 'PA5'); },
+    steps: [
+      { t: 'Son proje!', d: "Devreyi kurdum: ultrasonik sensör (TRIG D7, ECHO D8), D13'te buzzer ve I2C LCD ekran. Arabalardaki park sensörünü kodlayacağız.", why: 'Her akıllı cihaz üç adımda çalışır: 1) sensörden oku, 2) karar ver, 3) çıkış ver (ses, ışık, ekran, motor).', next: true },
+      { t: 'Uyarı mantığı', d: "EĞER / DEĞİLSE ekle, KOŞUL ayarını 'mesafe < 20 cm' yap. EĞER'in altına PİN YAZ (13 → HIGH), 'değilse'nin altına PİN YAZ (13 → LOW) koy.", why: 'mesafeOlc() fonksiyonu sensöre ses dalgası gönderip yankının dönüş süresini ölçer. Kod üreteci bu fonksiyonu programın en altına senin için ekledi.',
+        check: () => ifShape(kb.prog, 'near', 'dw:13:HIGH', 'dw:13:LOW'), auto: () => kbSet([B('if', 'near'), B('dw', 13, 'HIGH'), B('else'), B('dw', 13, 'LOW'), B('end')]), kt: () => [kbPal.ifelse] },
+      { t: 'Ekrana yaz', d: "En alta ('son' satırının altına) LCD YAZ (satır 0, YAZI: mesafe) ve BEKLE 100 ms ekle.", why: 'Bekleme sensörün bir sonraki ölçümden önce susmasını sağlar. Ölçümler çok sık olursa yankılar birbirine karışabilir.',
+        check: () => { const info = kbLink(kb.prog); return kb.prog.some((b, i) => sigOf(b) === 'lcd:0:mesafe' && info[i].d === 0); }, auto: () => kbSet([B('if', 'near'), B('dw', 13, 'HIGH'), B('else'), B('dw', 13, 'LOW'), B('end'), B('lcd', 0, 'mesafe'), B('wait', 100)]), kt: () => [kbPal.lcd, kbPal.wait] },
+      { t: 'Test et', d: "YÜKLE ▶ KARTA, sonra sarı ENGEL'i sensöre yaklaştırıp uzaklaştır. LCD'de mesafeyi gör, 20 cm'den yakında buzzer ötsün.", why: 'Tebrikler, tam bir gömülü sistem yazdın! Gerçek kartta da bu kodu Arduino IDE\'ye kopyalayıp çalıştırabilirsin.', check: () => upNow() && seen.buzz && seen.dMax - seen.dMin > 25, auto: () => { kbUpload(); obstacleAuto = 3; setTimeout(() => { if (obstacleAuto <= 0) obstacleT = 0.03; }, 3300); }, kt: () => [kbUp] },
+      { t: 'Sırada ne var?', d: "SERBEST MOD'da kendi projelerini yaz: termostat (sıcaklık > 30 → buzzer), potla kumanda edilen servo, renk değiştiren RGB LED…", why: 'Gerçek bir Arduino kartıyla aynı devreleri kurup sağdaki kodu Arduino IDE\'ye yazarsan birebir çalışır. Artık hem elektronikçi hem yazılımcısın!', next: true },
+    ] },
+];
+const LS = () => appMode === 'kod' ? CODE_LESSONS : LESSONS;
+const progKey = () => appMode === 'kod' ? 'atolye-kod-ders' : 'atolye-ders';
+function loadProgress() { try { progress = JSON.parse(localStorage.getItem(progKey()) || '[]'); } catch (e) { progress = []; } }
+
+let progress = []; loadProgress();
 const coach = { mode: 'menu', L: 0, S: 0, stepDone: false, doneT: 0, hint: null };
 let seen = {};
-function resetSeen() { seen = { pressLit: false, toggles: 0, lastLit: false, buzz: false, servoTravel: 0, potServo: 0, dMin: 1e9, dMax: 0, parkBuzz: false, lcdText: false, tempMax: 0, rgbColors: new Set(), rgbMix: false, motorMax: 0, motorT: false, motorSlow: false }; }
+function resetSeen() { seen = { pressLit: false, toggles: 0, lastLit: false, buzz: false, servoTravel: 0, potServo: 0, dMin: 1e9, dMax: 0, parkBuzz: false, lcdText: false, tempMax: 0, rgbColors: new Set(), rgbMix: false, motorMax: 0, motorT: false, motorSlow: false, brMin: 1, brMax: 0 }; }
 let ctxNow = {}, tempAuto = 0;
 resetSeen();
 
@@ -1520,7 +1929,7 @@ const menuBtns = LESSONS.map((L, i) => {
   b.position.set(0, COACH_H / 2 - 0.165 - i * 0.0385, 0.01); coachG.add(b); return b;
 });
 const freeBtn = uiButton('SERBEST MOD · GÖREVLER', 0x5b21b6, () => setMode('tasks'), 0.54, 0.042);
-freeBtn.position.set(0, COACH_H / 2 - 0.165 - LESSONS.length * 0.0385 - 0.008, 0.01); coachG.add(freeBtn);
+freeBtn.position.set(0, COACH_H / 2 - 0.165 - LS().length * 0.0385 - 0.008, 0.01); coachG.add(freeBtn);
 const rowY1 = -COACH_H / 2 - 0.045, rowY2 = -COACH_H / 2 - 0.108;
 const backStepBtn = uiButton('◀ GERİ', 0x334155, () => prevStep(), 0.17, 0.055); backStepBtn.position.set(-0.205, rowY1, 0); coachG.add(backStepBtn);
 const showBtn = uiButton('BANA GÖSTER', 0xb45309, () => showMe(), 0.22, 0.055); showBtn.position.set(0, rowY1, 0); coachG.add(showBtn);
@@ -1530,6 +1939,7 @@ const menuBtn = uiButton('≡ DERSLER', 0x334155, () => setMode('menu'), 0.17, 0
 const sesBtn = uiButton('SES: AÇIK', 0x6d28d9, () => toggleTTS(), 0.22, 0.055); sesBtn.position.set(0, rowY2, 0); coachG.add(sesBtn); sesBtnRef = sesBtn;
 const checkBtn = uiButton('KONTROL ET', 0x15803d, () => showDiagnosis(), 0.17, 0.055); checkBtn.position.set(0.205, rowY2, 0); coachG.add(checkBtn);
 
+const modeBtn = uiButton('MOD: ELEKTRONİK  ⇄', 0x7c3aed, () => openModeChooser(), 0.42, 0.045); modeBtn.position.set(0, COACH_H / 2 + 0.04, 0); coachG.add(modeBtn);
 function setMode(m) {
   coach.mode = m; if (m !== 'lesson') { updateGuides(null); bot.stepTargets = []; bot.targets = []; }
   layoutCoach(); drawCoach();
@@ -1538,15 +1948,15 @@ function setMode(m) {
 }
 function layoutCoach() {
   const m = coach.mode;
-  menuBtns.forEach((b, i) => { b.visible = m === 'menu'; b.setText(`${i + 1} · ${LESSONS[i].name}${progress.includes(i) ? '  ✓' : ''}`); });
-  freeBtn.visible = m === 'menu';
+  menuBtns.forEach((b, i) => { const L = LS()[i]; b.visible = m === 'menu' && !!L; if (L) b.setText(`${i + 1} · ${L.name}${progress.includes(i) ? '  ✓' : ''}`); });
+  freeBtn.visible = m === 'menu'; freeBtn.position.y = COACH_H / 2 - 0.165 - LS().length * 0.0385 - 0.008;
   [backStepBtn, showBtn, nextBtn].forEach(b => b.visible = m === 'lesson');
-  nextLessonBtn.visible = m === 'done' && coach.L + 1 < LESSONS.length;
+  nextLessonBtn.visible = m === 'done' && coach.L + 1 < LS().length;
   menuBtn.visible = m !== 'menu';
   if (m === 'lesson') {
-    const st = LESSONS[coach.L].steps[coach.S];
+    const st = LS()[coach.L].steps[coach.S];
     showBtn.visible = !!st.auto; backStepBtn.visible = coach.S > 0;
-    nextBtn.setText(st.next ? (coach.S + 1 < LESSONS[coach.L].steps.length ? 'İLERİ ▶' : 'BİTİR ✓') : 'ATLA ▶');
+    nextBtn.setText(st.next ? (coach.S + 1 < LS()[coach.L].steps.length ? 'İLERİ ▶' : 'BİTİR ✓') : 'ATLA ▶');
   }
 }
 function drawCoach() {
@@ -1556,12 +1966,12 @@ function drawCoach() {
   g.strokeStyle = 'rgba(94,234,212,.45)'; g.lineWidth = 4; rr(g, 2, 2, W - 4, H - 4, 44); g.stroke();
   if (coach.mode === 'menu') {
     g.fillStyle = '#5eead4'; g.font = 'bold 72px system-ui'; g.fillText('EĞİTMEN', 50, 100);
-    g.fillStyle = '#94a3b8'; g.font = '30px system-ui'; g.textAlign = 'right'; g.fillText(`${progress.length}/${LESSONS.length} ders tamam`, W - 50, 98); g.textAlign = 'left';
+    g.fillStyle = '#94a3b8'; g.font = '30px system-ui'; g.textAlign = 'right'; g.fillText(`${progress.length}/${LS().length} ders tamam`, W - 50, 98); g.textAlign = 'left';
     g.fillStyle = '#e2e8f0'; g.font = '31px system-ui';
-    wrap(g, "Sıfırdan elektronik öğren. Dersler sırayla ilerler; takılırsan BANA GÖSTER'e bas. Hata yaparsan eğitmen nedenini anlatır.", 50, 160, 900, 40);
+    wrap(g, appMode === 'kod' ? "YAZILIM + ELEKTRONİK: devreyi kur, programını kod bloklarıyla yaz, gerçek Arduino kodunu gör. Takılırsan BANA GÖSTER'e bas." : "ELEKTRONİK: sıfırdan devre kurmayı öğren, hazır programlarla çalıştır. Takılırsan BANA GÖSTER'e bas. Hata yaparsan eğitmen nedenini anlatır.", 50, 160, 900, 40);
   } else if (coach.mode === 'lesson') {
-    const L = LESSONS[coach.L], st = L.steps[coach.S], n = L.steps.length;
-    g.fillStyle = '#5eead4'; g.font = 'bold 34px system-ui'; g.fillText(`DERS ${coach.L + 1}/${LESSONS.length} · ${L.name}`, 50, 76);
+    const L = LS()[coach.L], st = L.steps[coach.S], n = L.steps.length;
+    g.fillStyle = '#5eead4'; g.font = 'bold 34px system-ui'; g.fillText(`DERS ${coach.L + 1}/${LS().length} · ${L.name}`, 50, 76);
     g.fillStyle = '#94a3b8'; g.font = '28px system-ui'; g.textAlign = 'right'; g.fillText(`Adım ${coach.S + 1}/${n}`, W - 50, 76); g.textAlign = 'left';
     const bw = 900 / n;
     for (let i = 0; i < n; i++) { g.fillStyle = i < coach.S || (i === coach.S && coach.stepDone) ? '#2dd4bf' : i === coach.S ? '#f8fafc' : '#334155'; rr(g, 50 + i * bw, 100, bw - 8, 12, 6); g.fill(); }
@@ -1577,13 +1987,13 @@ function drawCoach() {
       { ...stLine, size: 30, bold: true, gap: 34 },
     ], 50, 120, 900, 1170);
   } else if (coach.mode === 'done') {
-    const L = LESSONS[coach.L];
+    const L = LS()[coach.L];
     g.fillStyle = '#fde68a'; g.font = 'bold 80px system-ui'; g.fillText('TEBRİKLER!', 50, 130);
     layoutBlocks(g, [
       { text: `Ders ${coach.L + 1} tamamlandı: ${L.name}`, size: 40, bold: true, color: '#5eead4', gap: 30 },
       { text: 'Bu derste öğrendiklerin:', size: 32, bold: true, color: '#94a3b8', gap: 40 },
       ...L.learned.map(t => ({ text: '✓ ' + t, size: 34, color: '#e2e8f0', gap: 18 })),
-      { text: coach.L + 1 < LESSONS.length ? `Sıradaki: Ders ${coach.L + 2} · ${LESSONS[coach.L + 1].name}` : "Tüm dersleri bitirdin! Artık SERBEST MOD'da kendi devrelerini kurabilirsin.", size: 32, color: '#fde68a', gap: 50 },
+      { text: coach.L + 1 < LS().length ? `Sıradaki: Ders ${coach.L + 2} · ${LS()[coach.L + 1].name}` : "Tüm dersleri bitirdin! Artık SERBEST MOD'da kendi devrelerini kurabilirsin.", size: 32, color: '#fde68a', gap: 50 },
     ], 50, 150, 900, 1170);
   } else if (coach.mode === 'tasks') {
     g.fillStyle = '#c4b5fd'; g.font = 'bold 52px system-ui'; g.fillText('SERBEST MOD', 50, 90);
@@ -1617,21 +2027,22 @@ function updateGuides(st) {
   [...new Set(ids)].slice(0, guideRings.length).forEach((id, i) => { const r = guideRings[i]; r.position.copy(endWorld(id)).add(new V3(0, id.startsWith('P') ? 0.004 : 0.002, 0)); r.scale.setScalar(id.startsWith('P') ? 1.5 : 1); r.visible = true; });
 }
 function startLesson(i) {
-  if (i < 0 || i >= LESSONS.length) return;
-  clearAll(true); setProgram('off'); setTool('hand');
+  if (i < 0 || i >= LS().length) return;
+  clearAll(true); setProgram('off'); setTool('hand'); kb.prog = []; kb.sel = -1; kb.up = []; kbChanged();
   coach.L = i; coach.S = 0; coach.mode = 'lesson'; obstacleT = 0.3;
-  LESSONS[i].prefill?.();
-  enterStep(); setStatus(`Ders ${i + 1}: ${LESSONS[i].name} başladı`, 3);
+  LS()[i].prefill?.();
+  enterStep(); setStatus(`Ders ${i + 1}: ${LS()[i].name} başladı`, 3);
 }
 function enterStep() {
   coach.stepDone = false; coach.hint = null; resetSeen();
-  const st = LESSONS[coach.L].steps[coach.S];
+  const st = LS()[coach.L].steps[coach.S];
   updateGuides(st); layoutCoach(); drawCoach();
   bot.stepTargets = stepTargets(st); bot.targets = bot.stepTargets; bot.tIdx = 0; bot.tSwitch = 1.6; bot.demo = null;
   botSay(st.t, st.t + '. ' + st.d);
 }
 function stepTargets(st) {
   const out = [];
+  (st.kt?.() || []).forEach(o => out.push(o.getWorldPosition(new V3())));
   if (st.g) out.push(BB.localToWorld(holeLocal(st.g.row, st.g.c).add(new V3(TYPES[st.g.type].span * P / 2, 0.02, 0))));
   (st.gw || []).forEach(([a, b]) => out.push(endWorld(a), endWorld(b)));
   if (st.hl) { const k = Math.max(1, Math.ceil(st.hl.length / 5)); st.hl.filter((_, i) => i % k === 0).forEach(id => out.push(endWorld(id))); }
@@ -1648,25 +2059,25 @@ function stepTargets(st) {
   return out;
 }
 function repeatInstruction() {
-  if (coach.mode === 'lesson') { const st = LESSONS[coach.L].steps[coach.S]; botSay(st.t, `${st.t}. ${st.d} Neden? ${st.why}`); }
+  if (coach.mode === 'lesson') { const st = LS()[coach.L].steps[coach.S]; botSay(st.t, `${st.t}. ${st.d} Neden? ${st.why}`); }
   else if (coach.mode === 'menu') botSay('Bir ders seç!', 'Merhaba, ben Volt! Sağdaki panelden bir ders seç, birlikte öğrenelim.');
   else botSay('Hadi devam!', 'Bir sorun olursa kontrol et düğmesine bas, devreni birlikte inceleyelim.');
 }
 function nextStep() {
   if (coach.mode !== 'lesson') return;
-  if (coach.S + 1 < LESSONS[coach.L].steps.length) { coach.S++; enterStep(); }
+  if (coach.S + 1 < LS()[coach.L].steps.length) { coach.S++; enterStep(); }
   else finishLesson();
 }
 function prevStep() { if (coach.mode === 'lesson' && coach.S > 0) { coach.S--; enterStep(); } }
 function finishLesson() {
   if (!progress.includes(coach.L)) progress.push(coach.L);
-  try { localStorage.setItem('atolye-ders', JSON.stringify(progress)); } catch (e) {}
+  try { localStorage.setItem(progKey(), JSON.stringify(progress)); } catch (e) {}
   updateGuides(null); coach.mode = 'done'; layoutCoach(); drawCoach();
   chord([523, 659, 784, 1046, 1318]); burst(coachG.position.clone(), [0x22c55e, 0xfde68a, 0x5eead4, 0xf472b6], 60);
-  bot.stepTargets = []; bot.targets = []; botMood('happy', 3.5); botSay('Tebrikler!', `Tebrikler! ${LESSONS[coach.L].name} dersini bitirdin. Harika iş çıkardın!`);
+  bot.stepTargets = []; bot.targets = []; botMood('happy', 3.5); botSay('Tebrikler!', `Tebrikler! ${LS()[coach.L].name} dersini bitirdin. Harika iş çıkardın!`);
 }
 function showMe() {
-  const st = coach.mode === 'lesson' && LESSONS[coach.L].steps[coach.S];
+  const st = coach.mode === 'lesson' && LS()[coach.L].steps[coach.S];
   if (st && st.next && !st.auto) { nextStep(); return; }
   if (!st?.auto || bot.demo) return;
   const L = coach.L, S = coach.S;
@@ -1727,7 +2138,7 @@ function grabbable(h) {
 function onDown(src, h) {
   if (!h) return;
   const k = h.object.userData.kind;
-  if (k === 'ui') { h.object.userData.onClick(); return; }
+  if (k === 'ui') { h.object.userData.onClick(h); return; }
   if (k === 'obstacle') { held.set(src, { kind: 'obstacle' }); blip(500, 0.03); return; }
   if (tool === 'hand' && k === 'part') {
     const p = h.object.userData.part;
@@ -1892,12 +2303,14 @@ renderer.setAnimationLoop(() => {
   const a1 = readA1(), lcdP = partsT('lcd')[0], lw = lcdP && lcdWiring(lcdP);
   const ctx = { t, pt: (performance.now() - progStart) / 1000, a0: readA0(), a1, tempC: a1 == null ? null : a1 * 500 / 1023, dist: distCm, lcdOk: !!(lw && lw.vcc && lw.gnd && lw.sda && lw.scl && !lw.rev) };
   ctxNow = ctx;
+  prog.step?.(ctx, dt);
   ctx.d13 = !!prog.d13?.(ctx);
   ctx.pins = { ...(prog.pins?.(ctx) || {}) }; if (prog.d13) ctx.pins.PD13 = ctx.d13 ? 1 : 0;
   ctx.servoTarget = prog.servo ? THREE.MathUtils.clamp(prog.servo(ctx), 0, 180) : null;
   onboardL.material.emissiveIntensity = ctx.d13 ? 2.5 : 0;
   serialT -= dt;
-  if (serialT <= 0) { serialT = 0.2; const s = prog.serial(ctx); const k = prog.id + '|' + s; if (k !== codeKey) { codeKey = k; drawCode(s); } }
+  if (serialT <= 0) { serialT = 0.2; const s = prog.serial(ctx); kbSerial = s; const k = prog.id + '|' + s + '|' + appMode; if (k !== codeKey) { codeKey = k; if (appMode !== 'kod') drawCode(s); } }
+  if (appMode === 'kod') kbDraw();
 
   // ---- Devre
   const res = solve({ pins: ctx.pins }), resRev = solve({ pins: { PD13: 1, PD9: 1, PD10: 1, PD11: 1 }, pressAll: true });
@@ -1996,6 +2409,7 @@ renderer.setAnimationLoop(() => {
     else revT.delete(p);
   }
   litNow = litCount;
+  { const lb = Math.max(0, ...leds().map(l => { const q = res.leds.get(l); return q?.on && q.withR ? q.bright : 0; })); seen.brMin = Math.min(seen.brMin, lb); seen.brMax = Math.max(seen.brMax, lb); }
   setBuzz(buzzOn ? buzzVol : 0); setMotorHum(motorOn);
   if (parts.some(p => p.pressed) && litCount > 0) seen.pressLit = true;
   if ((litCount > 0) !== seen.lastLit) { seen.lastLit = litCount > 0; seen.toggles++; }
@@ -2023,7 +2437,7 @@ renderer.setAnimationLoop(() => {
   coachT -= dt;
   if (coach.mode === 'lesson' && coachT <= 0) {
     coachT = 0.25;
-    const st = LESSONS[coach.L].steps[coach.S];
+    const st = LS()[coach.L].steps[coach.S];
     if (!coach.stepDone && !st.next) {
       if (st.check()) {
         coach.stepDone = true; coach.doneT = 1.6; chord([660, 880, 1100]); haptic(0.6, 80); updateGuides(null); drawCoach();
@@ -2104,7 +2518,8 @@ renderer.setAnimationLoop(() => {
   renderer.render(scene, camera);
 });
 
-window.dbg = { rig, camera, look: (y, p) => { yaw = y; pitch = p; }, placePart, addWire, removeWire, removePart, setTool, setProgram, parts, wires, solve, done,
+{ const first = !appMode; setAppMode(appMode || 'elek'); if (first) { try { localStorage.removeItem('atolye-mod'); } catch (e) {} openModeChooser(); setStatus('Hoş geldin! Önce nasıl çalışmak istediğini seç', 8); } }
+window.dbg = { kb, vm, BP, kbSet, kbAdd, kbUpload, kbMove, kbDelete, kbCycle, setAppMode, get appMode() { return appMode; }, CODE_LESSONS, get prog() { return prog; }, rig, camera, look: (y, p) => { yaw = y; pitch = p; }, placePart, addWire, removeWire, removePart, setTool, setProgram, parts, wires, solve, done,
   startLesson, nextStep, showMe, setMode, coach, LESSONS, bot, botG, readA1, get ctx() { return ctxNow; }, diagnose, showDiagnosis, card, get seen() { return seen; }, get obstacleT() { return obstacleT; }, set obstacleT(v) { obstacleT = v; } };
 </script>
 </body>

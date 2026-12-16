@@ -13,9 +13,11 @@ Meta Quest için WebXR ile hazırlanmış iki sayfalık bir proje. Kurulum gerek
 - Küçük monitör VR Elektronik Atölyesi'ne açılan bir kapı
 
 ## VR Elektronik Atölyesi (`atolye/index.html`)
+- İki mod: **Elektronik** (kodsuz, hazır programlar düz Türkçe anlatılır) ve **Yazılım + Elektronik** (kod blokları + gerçek Arduino kodu)
+- Kod panosu: blokla program yaz, Arduino C++ kodu canlı üretilir, çalışan satır sarı yanar, seri monitör
 - Breadboard + geliştirme kartı, gerçek zamanlı devre çözücü (direnç, polarite, kısa devre, PWM, transistör)
 - Parçalar: LED, direnç, buton, buzzer, potansiyometre, servo, HC-SR04, 16x2 I2C LCD, LM35, RGB LED, DC motor, NPN transistör
-- 12 derslik sıfırdan eğitim, robot eğitmen **VOLT** (lazerle gösterir, Türkçe konuşur)
+- 12 elektronik + 8 kodlama dersiyle sıfırdan eğitim, robot eğitmen **VOLT** (lazerle gösterir, Türkçe konuşur)
 - Hata doktoru: LED neden yandı, ne yapmalı, tek tıkla düzelt
 - Serbest mod: 12 görev
 
