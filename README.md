@@ -4,6 +4,8 @@ Meta Quest için WebXR ile hazırlanmış iki sayfalık bir proje. Kurulum gerek
 
 **Canlı:** https://baran-vr-portfolyo.vercel.app · **Atölye:** https://baran-vr-portfolyo.vercel.app/atolye
 
+**Kariyer günü demosu:** https://baran-vr-portfolyo.vercel.app/demo (3 görevlik, ~2 dakikalık sürükle-bırak devre kurma)
+
 **Kaynak kod:** https://github.com/Rainclover8/baran-vr-portfolyo
 
 ## VR Portfolyo (`index.html`)

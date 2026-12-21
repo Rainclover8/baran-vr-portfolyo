@@ -1,4 +1,23 @@
 {
-  "rewrites": [{ "source": "/atolye/", "destination": "/atolye/index.html" }],
-  "headers": [{ "source": "/(.*)", "headers": [{ "key": "Permissions-Policy", "value": "xr-spatial-tracking=(self)" }] }]
+  "rewrites": [
+    {
+      "source": "/atolye/",
+      "destination": "/atolye/index.html"
+    },
+    {
+      "source": "/demo/",
+      "destination": "/demo/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Permissions-Policy",
+          "value": "xr-spatial-tracking=(self)"
+        }
+      ]
+    }
+  ]
 }

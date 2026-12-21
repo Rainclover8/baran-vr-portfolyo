@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VR Elektronik Atölyesi · Kariyer Günü Demosu</title>
+<meta name="description" content="2 dakikalık sürükle-bırak VR elektronik demosu: parçayı tut, yerine bırak, devreyi çalıştır. Meta Quest ve bilgisayarda çalışır.">
+<meta name="theme-color" content="#0b1a1f">
+<meta property="og:title" content="VR Elektronik Atölyesi · Kariyer Günü Demosu">
+<meta property="og:description" content="Parçayı tut, yerine bırak, devreyi çalıştır: 3 görev, 2 dakika.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%92%A1%3C/text%3E%3C/svg%3E">
+<style>
+  body { margin: 0; overflow: hidden; background: #000; font-family: system-ui, sans-serif; }
+  #help { position: fixed; left: 10px; top: 10px; color: #fff; background: rgba(8,20,24,.82); padding: 8px 12px; border-radius: 10px;
+          font-size: 13px; line-height: 1.55; border: 1px solid rgba(45,212,191,.4); z-index: 5; max-width: min(300px, calc(100vw - 40px)); }
+  #help b { color: #5eead4; }
+  #help a { color: #c4b5fd; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
+</head>
+<body>
+<div id="help" style="transition: opacity .6s"><b>Kariyer Günü Demosu</b><br>
+Quest: parçayı <b>tetikle</b> tut, parlayan yere götür, bırak.<br>
+Bilgisayar: parçayı <b>fareyle</b> sürükle-bırak. <b>R</b> = baştan başlat.<br>
+<a href="../atolye/">Tam atölye →</a> · <a href="../">Portfolyo</a></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { VRButton } from 'three/addons/webxr/VRButton.js';
+import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
+
+// =====================================================================
+//  TEMEL
+// =====================================================================
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.xr.enabled = true;
+renderer.xr.setReferenceSpaceType('local-floor');
+document.body.appendChild(renderer.domElement);
+document.body.appendChild(VRButton.createButton(renderer));
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x101820);
+scene.fog = new THREE.Fog(0x101820, 4, 9);
+const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.02, 50);
+camera.position.set(0, 1.55, 0.45); camera.rotation.order = 'YXZ';
+const rig = new THREE.Group(); rig.add(camera); scene.add(rig);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x334155, 1.2));
+const sun = new THREE.DirectionalLight(0xffffff, 1.3); sun.position.set(0.6, 3, 1.4); scene.add(sun);
+const spot = new THREE.PointLight(0xfff1d6, 2.2, 3, 1); spot.position.set(0, 1.7, -0.5); scene.add(spot);
+
+const V3 = THREE.Vector3;
+const raycaster = new THREE.Raycaster();
+const tmpM = new THREE.Matrix4();
+let yaw = 0, pitch = -0.5;
+const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.55, ...o });
+
+// ---------- Ses ----------
+let actx = null;
+function audio() { try { actx ??= new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch (e) {} return actx; }
+function blip(f = 660, d = 0.08, type = 'sine', vol = 0.12) {
+  const a = audio(); if (!a) return;
+  const o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.value = f;
+  g.gain.setValueAtTime(vol, a.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + d);
+  o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + d + 0.02);
+}
+const chord = ns => ns.forEach((n, i) => setTimeout(() => blip(n, 0.22, 'triangle', 0.1), i * 95));
+let buzzO = null, buzzG = null, humO = null, humG = null;
+function setBuzz(on) {
+  const a = audio(); if (!a) return;
+  if (!buzzO) { buzzO = a.createOscillator(); buzzG = a.createGain(); buzzO.type = 'square'; buzzO.frequency.value = 1900; buzzG.gain.value = 0; buzzO.connect(buzzG).connect(a.destination); buzzO.start(); }
+  buzzG.gain.setTargetAtTime(on ? 0.045 : 0, a.currentTime, 0.01);
+}
+function setHum(v) {
+  const a = audio(); if (!a) return;
+  if (!humO) { humO = a.createOscillator(); humG = a.createGain(); humO.type = 'sawtooth'; const lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 500; humG.gain.value = 0; humO.connect(lp).connect(humG).connect(a.destination); humO.start(); }
+  humO.frequency.setTargetAtTime(60 + v * 170, a.currentTime, 0.1); humG.gain.setTargetAtTime(v > 0.05 ? 0.03 * v : 0, a.currentTime, 0.1);
+}
+let lastInput = null;
+const haptic = (s = 0.5, ms = 40) => { try { lastInput?.gamepad?.hapticActuators?.[0]?.pulse(s, ms); } catch (e) {} };
+
+// ---------- Konuşma ----------
+let trVoice = null;
+const pickVoice = () => { const vs = speechSynthesis.getVoices().filter(v => /^tr/i.test(v.lang)); const sc = v => (/natural|neural|online/i.test(v.name) ? 4 : 0) + (/premium|enhanced/i.test(v.name) ? 3 : 0) + (/google/i.test(v.name) ? 2 : 0) + (/yelda|emel/i.test(v.name) ? 1 : 0); trVoice = vs.sort((a, b) => sc(b) - sc(a))[0] || null; };
+if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function say(t) {
+  if (!('speechSynthesis' in window) || !trVoice) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(t.replace(/LED/g, 'le de').replace(/−/g, 'eksi').replace(/\+/g, 'artı')); u.voice = trVoice; u.lang = 'tr-TR'; u.rate = 0.98; speechSynthesis.speak(u);
+}
+
+// ---------- Yazı yardımcıları ----------
+function canvasTex(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.canvas = c; return t; }
+function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
+function wrap(g, text, x, y, maxW, lh, center = false) {
+  const lines = []; let line = '';
+  for (const w of String(text).split(' ')) { const t = line ? line + ' ' + w : w; if (g.measureText(t).width > maxW && line) { lines.push(line); line = w; } else line = t; }
+  lines.push(line); lines.forEach((l, i) => g.fillText(l, center ? x : x, y + i * lh)); return y + lines.length * lh;
+}
+function textSprite(text, w = 0.14, color = '#fff', bg = 'rgba(8,20,24,.85)') {
+  const t = canvasTex(512, 128), g = t.canvas.getContext('2d');
+  const draw = s => { g.clearRect(0, 0, 512, 128); g.fillStyle = bg; rr(g, 6, 14, 500, 100, 50); g.fill(); g.fillStyle = color; g.font = 'bold 60px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, 256, 66); t.needsUpdate = true; };
+  draw(text);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false })); sp.scale.set(w, w / 4, 1); sp.setText = draw; return sp;
+}
+
+// ---------- Hedefler + düğmeler ----------
+const targets = [];
+const addTarget = (o, kind, data = {}) => { o.userData.kind = kind; Object.assign(o.userData, data); targets.push(o); return o; };
+const isShown = o => { while (o) { if (!o.visible) return false; o = o.parent; } return true; };
+function uiButton(text, color, onClick, w = 0.3, h = 0.07) {
+  const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.3 });
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.025), m); g.add(mesh);
+  const t = canvasTex(1024, Math.round(1024 * h / w)), c = t.canvas.getContext('2d');
+  const draw = s => { c.clearRect(0, 0, t.canvas.width, t.canvas.height); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; let f = Math.round(t.canvas.height * 0.5); do { c.font = `bold ${f}px system-ui`; f -= 4; } while (c.measureText(s).width > 950 && f > 20); c.fillText(s, 512, t.canvas.height / 2 + 4); t.needsUpdate = true; };
+  draw(text);
+  const lab = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.96, h * 0.96), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false })); lab.position.z = 0.0135; g.add(lab);
+  addTarget(mesh, 'ui', { onClick: () => { blip(560, 0.05); onClick(); }, onHover: on => { m.emissiveIntensity = on ? 0.85 : 0.3; } });
+  g.setText = draw; return g;
+}
+
+// =====================================================================
+//  ODA + MASA
+// =====================================================================
+const TABLE_Y = 0.85;
+{
+  const fl = new THREE.Mesh(new THREE.CircleGeometry(6, 48), mat(0x1e293b, { roughness: 0.95 })); fl.rotation.x = -Math.PI / 2; scene.add(fl);
+  const grid = new THREE.GridHelper(12, 48, 0x334155, 0x1f2a3a); grid.position.y = 0.002; scene.add(grid);
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(10, 4), mat(0x172033)); back.position.set(0, 2, -1.6); scene.add(back);
+  const top = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.05, 0.85), mat(0x6b4f35, { roughness: 0.7 })); top.position.set(0, TABLE_Y - 0.025, -0.55); scene.add(top);
+  [[-0.74, -0.92], [0.74, -0.92], [-0.74, -0.18], [0.74, -0.18]].forEach(([x, z]) => { const l = new THREE.Mesh(new THREE.BoxGeometry(0.05, TABLE_Y - 0.05, 0.05), mat(0x3f3f46)); l.position.set(x, (TABLE_Y - 0.05) / 2, z); scene.add(l); });
+  const tray = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.012, 0.17), mat(0x0f766e, { roughness: 0.8 })); tray.position.set(0, TABLE_Y + 0.006, -0.27); scene.add(tray);
+  const tl = textSprite('PARÇALAR', 0.16, '#5eead4', 'rgba(0,0,0,0)'); tl.position.set(-0.43, TABLE_Y + 0.03, -0.2); scene.add(tl);
+}
+
+// =====================================================================
+//  DEVRE KARTI
+// =====================================================================
+const BW = 0.8, BD = 0.42, BPX = 2000;
+const BOARD = new THREE.Group(); BOARD.position.set(0, TABLE_Y + 0.012, -0.62); scene.add(BOARD);
+const boardTex = canvasTex(BW * BPX, BD * BPX);
+{
+  const m = new THREE.Mesh(new THREE.BoxGeometry(BW, 0.016, BD), [mat(0x14532d), mat(0x14532d), new THREE.MeshStandardMaterial({ map: boardTex, roughness: 0.6 }), mat(0x14532d), mat(0x14532d), mat(0x14532d)]);
+  BOARD.add(m);
+}
+const toPx = (x, z) => [(x + BW / 2) * BPX, (z + BD / 2) * BPX];
+// pil (sabit)
+const BAT = { x: -0.29, z: 0 };
+{
+  const g = new THREE.Group(); g.position.set(BAT.x, 0.045, BAT.z); BOARD.add(g);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.075, 0.12), mat(0x111827)); g.add(body);
+  const band = new THREE.Mesh(new THREE.BoxGeometry(0.077, 0.077, 0.04), mat(0xf97316)); band.position.z = 0.03; g.add(band);
+  [[-0.04, '#ef4444'], [0.04, '#3b82f6']].forEach(([z, c]) => { const k = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.016, 16), mat(0xd1d5db, { metalness: 0.8 })); k.position.set(0, 0.045, z); g.add(k); });
+  const l = textSprite('PİL 9V', 0.12, '#fde68a'); l.position.set(0, 0.075, 0); g.add(l);
+  const p = textSprite('+', 0.05, '#fca5a5', 'rgba(0,0,0,0)'); p.position.set(0.055, 0.02, -0.04); g.add(p);
+  const n = textSprite('−', 0.05, '#93c5fd', 'rgba(0,0,0,0)'); n.position.set(0.055, 0.02, 0.04); g.add(n);
+}
+
+// ---------- Parçalar ----------
+const NAMES = { res: 'Direnç', led: 'LED', cap: 'Kondansatör', btn: 'Buton', buz: 'Buzzer', motor: 'Motor', prop: 'Pervane' };
+const leg = (x, z, h, p) => { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.0025, h, 6), mat(0xcbd5e1, { metalness: 0.9, roughness: 0.3 })); l.position.set(x, -h / 2, z); p.add(l); };
+function buildPart(type) {
+  const g = new THREE.Group(), v = {};
+  if (type === 'res') {
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.017, 0.07, 6, 16), mat(0xe8d3a8)); body.rotation.z = Math.PI / 2; body.position.y = 0.02; g.add(body);
+    [0xdc2626, 0xdc2626, 0x78350f, 0xd4a017].forEach((c, i) => { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.0185, 0.0185, 0.008, 16), mat(c)); b.rotation.z = Math.PI / 2; b.position.set(-0.024 + i * 0.016, 0.02, 0); g.add(b); });
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.0025, 0.16, 6), mat(0xcbd5e1, { metalness: 0.9 })); w.rotation.z = Math.PI / 2; w.position.y = 0.02; g.add(w);
+  } else if (type === 'led') {
+    const lm = new THREE.MeshStandardMaterial({ color: 0xff2a2a, emissive: 0xff1a1a, emissiveIntensity: 0.05, transparent: true, opacity: 0.88, roughness: 0.2 });
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.024, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2), lm); dome.position.y = 0.06; g.add(dome);
+    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.035, 24), lm); cyl.position.y = 0.043; g.add(cyl);
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.006, 24), lm); rim.position.y = 0.026; g.add(rim);
+    leg(-0.008, 0, 0.03, rim); leg(0.008, 0, 0.022, rim);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xff4040, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); glow.position.y = 0.06; glow.scale.setScalar(0.01); g.add(glow);
+    const light = new THREE.PointLight(0xff3030, 0, 0.6, 1.5); light.position.y = 0.07; g.add(light);
+    Object.assign(v, { lm, glow, light });
+  } else if (type === 'cap') {
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.06, 24), mat(0x1d4ed8)); b.position.y = 0.035; g.add(b);
+    const s = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.058, 0.041), mat(0xe5e7eb)); s.position.set(0.018, 0.035, 0); g.add(s);
+  } else if (type === 'btn') {
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.025, 0.07), mat(0x1f2937)); base.position.y = 0.0125; g.add(base);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.024, 0.022, 24), mat(0xdc2626)); cap.position.y = 0.036; g.add(cap);
+    v.cap = cap;
+  } else if (type === 'buz') {
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.04, 32), mat(0x18181b)); b.position.y = 0.02; g.add(b);
+    const h = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.002, 16), mat(0x000000)); h.position.y = 0.041; g.add(h);
+    const pl = textSprite('+', 0.04, '#fca5a5', 'rgba(0,0,0,0)'); pl.position.set(-0.02, 0.05, 0); g.add(pl);
+    const waves = [0, 1, 2].map(i => { const r = new THREE.Mesh(new THREE.TorusGeometry(0.03 + i * 0.018, 0.002, 6, 32), new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0 })); r.rotation.x = Math.PI / 2; r.position.y = 0.05; g.add(r); return r; });
+    Object.assign(v, { body: b, waves });
+  } else if (type === 'motor') {
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.07, 32), mat(0xc0c4cc, { metalness: 0.75, roughness: 0.3 })); c.position.y = 0.035; g.add(c);
+    const capT = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.032, 0.01, 32), mat(0x1f2937)); capT.position.y = 0.075; g.add(capT);
+    const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.025, 12), mat(0xe5e7eb, { metalness: 0.9 })); sh.position.y = 0.09; g.add(sh);
+    const r = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.012, 0.012), mat(0xdc2626)); r.position.set(0.03, 0.07, 0); g.add(r);
+  } else if (type === 'prop') {
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.016, 16), mat(0xf59e0b)); hub.position.y = 0.008; g.add(hub);
+    [0, 1, 2].forEach(i => { const bl = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.004, 0.026), mat(0x22d3ee)); bl.position.set(Math.cos(i * 2.094) * 0.045, 0.008, Math.sin(i * 2.094) * 0.045); bl.rotation.y = -i * 2.094; bl.rotation.x = 0.35; g.add(bl); });
+  }
+  const hit = new THREE.Mesh(new THREE.BoxGeometry(type === 'res' ? 0.15 : type === 'prop' ? 0.16 : 0.09, 0.1, type === 'prop' ? 0.16 : 0.09), new THREE.MeshBasicMaterial({ visible: false }));
+  hit.position.y = 0.04; g.add(hit);
+  return { g, v, hit };
+}
+const glowTex = (() => { const t = canvasTex(128, 128), g = t.canvas.getContext('2d'); const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return t; })();
+
+// =====================================================================
+//  GÖREVLER
+// =====================================================================
+const LOOP = [[-0.29, -0.06], [-0.29, -0.14], [0.25, -0.14], [0.25, 0.14], [-0.29, 0.14], [-0.29, 0.06]];
+const LEVELS = [
+  { title: 'Işığı yak!', intro: "LED'i ve direnci tut, kartta parlayan yerlerine bırak.", tray: ['led', 'cap', 'res'],
+    slots: [{ type: 'res', x: -0.02, z: -0.14 }, { type: 'led', x: 0.25, z: 0 }],
+    done: "Devre tamam! Elektrik pilin + ucundan çıkıp dirençten ve LED'den geçerek − ucuna döndü. Direnç, LED'in yanmasını önler." },
+  { title: 'Kapı zili yap!', intro: "Butonu ve buzzer'ı yerine koy. Sonra butona bas!", tray: ['buz', 'led', 'btn'], press: true,
+    slots: [{ type: 'btn', x: -0.02, z: -0.14 }, { type: 'buz', x: 0.25, z: 0 }],
+    done: 'Butona basınca devre kapanır ve buzzer öter. Bırakınca devre açılır. Kapı zilleri tam olarak böyle çalışır!' },
+  { title: 'Pervaneyi döndür!', intro: 'Önce motoru kartın üstüne koy, sonra pervaneyi motorun ucuna tak.', tray: ['prop', 'res', 'motor'],
+    slots: [{ type: 'motor', x: 0.25, z: 0 }, { type: 'prop', x: 0.25, z: 0, y: 0.1, after: 0 }],
+    done: "Motor, elektrik enerjisini harekete çevirir. Vantilatörler, dronelar ve elektrikli arabalar bu sayede çalışır!" },
+];
+const game = { state: 'welcome', L: 0, parts: [], slots: [], t0: 0, time: 0, on: false, doneT: 0, idle: 0, pressed: false };
+
+function drawBoard() {
+  const g = boardTex.canvas.getContext('2d'), W = boardTex.canvas.width, H = boardTex.canvas.height;
+  g.fillStyle = '#166534'; g.fillRect(0, 0, W, H);
+  g.strokeStyle = 'rgba(255,255,255,.05)'; g.lineWidth = 2; for (let x = 0; x < W; x += 40) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
+  g.strokeStyle = game.on ? '#fbbf24' : '#c08a3e'; g.lineWidth = 30; g.lineJoin = 'round'; g.lineCap = 'round';
+  g.beginPath(); LOOP.forEach(([x, z], i) => { const [px, py] = toPx(x, z); i ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke();
+  for (const s of game.slots) {
+    if (s.filled || s.y) continue;
+    const [px, py] = toPx(s.x, s.z), w = s.type === 'res' ? 300 : 170, h = 170;
+    g.fillStyle = '#14532d'; rr(g, px - w / 2, py - h / 2, w, h, 26); g.fill();
+    g.setLineDash([22, 14]); g.strokeStyle = '#5eead4'; g.lineWidth = 8; rr(g, px - w / 2, py - h / 2, w, h, 26); g.stroke(); g.setLineDash([]);
+    g.fillStyle = '#ccfbf1'; g.font = 'bold 44px system-ui'; g.textAlign = 'center'; g.fillText(NAMES[s.type].toUpperCase(), px, py + 15); g.textAlign = 'left';
+  }
+  g.fillStyle = 'rgba(255,255,255,.55)'; g.font = 'bold 40px system-ui'; g.fillText('BARAN ÇİÇEK · VR ATÖLYE', 40, H - 34);
+  boardTex.needsUpdate = true;
+}
+// akım noktaları
+const LOOPW = LOOP.map(([x, z]) => new V3(x, 0.012, z)), segLen = LOOPW.slice(1).map((p, i) => p.distanceTo(LOOPW[i])), loopLen = segLen.reduce((a, b) => a + b, 0);
+const dots = Array.from({ length: 14 }, () => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xfde047, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); s.scale.setScalar(0.03); s.visible = false; BOARD.add(s); return s; });
+function loopAt(d) { d = ((d % loopLen) + loopLen) % loopLen; for (let i = 0; i < segLen.length; i++) { if (d <= segLen[i]) return LOOPW[i].clone().lerp(LOOPW[i + 1], d / segLen[i]); d -= segLen[i]; } return LOOPW[0].clone(); }
+// slot halkaları
+const rings = [0, 1].map(() => { const r = new THREE.Mesh(new THREE.RingGeometry(0.06, 0.072, 40), new THREE.MeshBasicMaterial({ color: 0x5eead4, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false })); r.rotation.x = -Math.PI / 2; r.visible = false; BOARD.add(r); return r; });
+// ok
+const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.06, 20), new THREE.MeshBasicMaterial({ color: 0xfde047 })); arrow.rotation.x = Math.PI; arrow.visible = false; scene.add(arrow);
+
+function clearParts() { for (const p of game.parts) { scene.remove(p.g); const i = targets.indexOf(p.hit); if (i >= 0) targets.splice(i, 1); } game.parts = []; held.clear(); }
+function startLevel(i) {
+  clearParts(); game.L = i; game.on = false; game.pressed = false; game.doneT = 0; game.state = 'play';
+  const L = LEVELS[i];
+  game.slots = L.slots.map(s => ({ ...s, filled: null }));
+  const order = [...L.tray].sort(() => Math.random() - 0.5);
+  order.forEach((type, k) => {
+    const { g, v, hit } = buildPart(type), home = new V3((k - (order.length - 1) / 2) * 0.26, TABLE_Y + 0.012, -0.27);
+    const p = { type, g, v, hit, home, placed: null, target: home.clone(), label: textSprite(NAMES[type], 0.13) };
+    p.label.position.y = type === 'prop' ? 0.07 : 0.11; g.add(p.label);
+    g.position.copy(home); g.position.y += 0.3; scene.add(g); addTarget(hit, 'part', { part: p }); game.parts.push(p);
+  });
+  drawBoard(); drawPanel(); say(`Görev ${i + 1}: ${L.title} ${L.intro}`);
+}
+function slotWorld(s) { const w = BOARD.localToWorld(new V3(s.x, 0.008, s.z)); if (s.y) w.y += s.y; return w; }
+function activeSlots() { return game.slots.filter(s => !s.filled && (s.after == null || game.slots[s.after].filled)); }
+function place(p, s) {
+  s.filled = p; p.placed = s; p.target = slotWorld(s); p.label.visible = false;
+  blip(880, 0.07); blip(1320, 0.09, 'triangle', 0.08); haptic(0.7, 60); drawBoard();
+  if (activeSlots().length === 0 && !game.slots.some(x => !x.filled)) {
+    if (LEVELS[game.L].press) { drawPanel('Şimdi KIRMIZI BUTONA BAS!'); say('Harika! Şimdi kırmızı butona bas.'); }
+    else completeLevel();
+  } else { const nx = activeSlots()[0]; if (nx) drawPanel(`Süper! Şimdi ${NAMES[nx.type].toUpperCase()} parçasını yerleştir.`); }
+}
+function completeLevel() {
+  game.on = true; game.state = 'levelDone'; game.doneAt = performance.now() + 5200; drawBoard(); drawPanel();
+  chord([523, 659, 784, 1046]); haptic(1, 150); confetti(BOARD.localToWorld(new V3(0, 0.15, 0)));
+  say(LEVELS[game.L].done);
+}
+function wrong(p, s) {
+  p.target = p.home.clone(); blip(180, 0.18, 'sawtooth', 0.08); haptic(0.9, 120);
+  drawPanel(`Bu yuvaya ${NAMES[s.type]} lazım, elindeki bir ${NAMES[p.type]}. Tekrar dene!`);
+}
+function drop(p) {
+  const pos = p.target; let best = null, bd = 1e9;
+  for (const s of activeSlots()) { const w = slotWorld(s), d = Math.hypot(w.x - pos.x, w.z - pos.z); if (d < bd) { bd = d; best = s; } }
+  if (best && best.type === p.type && bd < 0.16) return place(p, best);
+  const match = activeSlots().find(s => s.type === p.type);
+  if (best && bd < 0.1 && best.type !== p.type) return wrong(p, best);
+  p.target = p.home.clone(); blip(400, 0.05);
+  if (match && bd < 0.3) drawPanel(`Biraz daha yakına! ${NAMES[p.type]} parçasını parlayan halkanın içine bırak.`);
+  if (!LEVELS[game.L].slots.some(s => s.type === p.type)) drawPanel(`${NAMES[p.type]} bu devrede gerekmiyor. Başka bir parça seç!`);
+}
+
+// =====================================================================
+//  PANEL
+// =====================================================================
+const panelTex = canvasTex(1800, 700);
+const panel = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.39), new THREE.MeshBasicMaterial({ map: panelTex, transparent: true }));
+panel.position.set(0, 1.4, -1.02); panel.lookAt(0, 1.5, 0.2); scene.add(panel);
+const startBtn = uiButton('BAŞLA ▶', 0x15803d, () => begin(), 0.34, 0.09); startBtn.position.set(0, 1.12, -0.95); startBtn.lookAt(0, 1.5, 0.2); scene.add(startBtn);
+const againBtn = uiButton('TEKRAR OYNA ↻', 0x15803d, () => begin(), 0.3, 0.075); againBtn.position.set(-0.17, 1.12, -0.95); againBtn.lookAt(0, 1.5, 0.2); scene.add(againBtn);
+const fullBtn = uiButton('TAM ATÖLYE →', 0x7c3aed, () => { const s = renderer.xr.getSession(), go = () => { location.href = '../atolye/'; }; if (s) s.end().then(go, go); else go(); }, 0.3, 0.075);
+fullBtn.position.set(0.17, 1.12, -0.95); fullBtn.lookAt(0, 1.5, 0.2); scene.add(fullBtn);
+const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const dayKey = () => 'demo-skor-' + new Date().toISOString().slice(0, 10);
+const scores = () => { try { return JSON.parse(localStorage.getItem(dayKey()) || '[]'); } catch (e) { return []; } };
+let qrImg = null;
+try { if (window.qrcode) { const q = qrcode(0, 'M'); q.addData('https://baran-vr-portfolyo.vercel.app/atolye/'); q.make(); qrImg = q; } } catch (e) {}
+let panelMsg = null;
+function drawPanel(msg = null) {
+  panelMsg = msg;
+  const g = panelTex.canvas.getContext('2d'), W = 1800, H = 700;
+  g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(8,16,24,.95)'; rr(g, 0, 0, W, H, 48); g.fill();
+  g.strokeStyle = 'rgba(94,234,212,.55)'; g.lineWidth = 6; rr(g, 3, 3, W - 6, H - 6, 48); g.stroke();
+  g.textAlign = 'center';
+  if (game.state === 'welcome') {
+    g.fillStyle = '#5eead4'; g.font = 'bold 104px system-ui'; g.fillText('VR ELEKTRONİK ATÖLYESİ', W / 2, 150);
+    g.fillStyle = '#fde68a'; g.font = 'bold 54px system-ui'; g.fillText('3 görev · yaklaşık 2 dakika', W / 2, 245);
+    g.fillStyle = '#e2e8f0'; g.font = '50px system-ui';
+    wrap(g, 'Parçayı tetikle tut, kartta parlayan yere götür ve bırak. Devreyi tamamla, elektriği çalıştır!', W / 2, 345, 1550, 66, true);
+    g.fillStyle = '#94a3b8'; g.font = '38px system-ui'; g.fillText('Hazırlayan: Baran Çiçek · Kariyer Günü', W / 2, 620);
+  } else if (game.state === 'end') {
+    const sc = scores(), rank = sc.indexOf(game.time) + 1;
+    g.textAlign = 'left';
+    g.fillStyle = '#fde68a'; g.font = 'bold 110px system-ui'; g.fillText('TEBRİKLER! 🎉', 70, 150);
+    g.fillStyle = '#e2e8f0'; g.font = '50px system-ui'; g.fillText(`3 devreyi ${fmt(game.time)} sürede kurdun!`, 70, 240);
+    g.fillStyle = '#5eead4'; g.font = 'bold 46px system-ui'; g.fillText(rank === 1 ? 'Bugünün EN HIZLISI sensin!' : `Bugün ${rank}. sıradasın`, 70, 320);
+    g.fillStyle = '#94a3b8'; g.font = 'bold 36px system-ui'; g.fillText('BUGÜNÜN EN HIZLILARI', 70, 400);
+    g.font = '38px system-ui'; sc.slice(0, 5).forEach((t, i) => { g.fillStyle = t === game.time ? '#fde68a' : '#cbd5e1'; g.fillText(`${i + 1}.  ${fmt(t)}`, 70, 455 + i * 48); });
+    if (qrImg) {
+      const n = qrImg.getModuleCount(), cell = Math.floor(380 / n), s = cell * n, x0 = W - s - 90, y0 = 90;
+      g.fillStyle = '#fff'; rr(g, x0 - 24, y0 - 24, s + 48, s + 48, 20); g.fill(); g.fillStyle = '#000';
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qrImg.isDark(r, c)) g.fillRect(x0 + c * cell, y0 + r * cell, cell, cell);
+      g.fillStyle = '#cbd5e1'; g.font = '32px system-ui'; g.textAlign = 'center'; g.fillText('Telefonla okut: tam atölye', x0 + s / 2, y0 + s + 70);
+    }
+  } else {
+    const L = LEVELS[game.L];
+    g.textAlign = 'left';
+    g.fillStyle = '#94a3b8'; g.font = 'bold 40px system-ui'; g.fillText(`GÖREV ${game.L + 1} / ${LEVELS.length}`, 70, 90);
+    g.textAlign = 'right'; g.fillStyle = '#fde68a'; g.fillText('⏱ ' + fmt(game.time), W - 70, 90); g.textAlign = 'left';
+    for (let i = 0; i < LEVELS.length; i++) { g.fillStyle = i < game.L || (i === game.L && game.state === 'levelDone') ? '#2dd4bf' : i === game.L ? '#f8fafc' : '#334155'; rr(g, 520 + i * 160, 64, 140, 22, 11); g.fill(); }
+    g.fillStyle = '#5eead4'; g.font = 'bold 96px system-ui'; g.fillText(L.title, 70, 210);
+    if (game.state === 'levelDone') { g.fillStyle = '#bbf7d0'; g.font = 'bold 54px system-ui'; g.fillText('✓ ÇALIŞTI!', 70, 300); g.fillStyle = '#e2e8f0'; g.font = '46px system-ui'; wrap(g, L.done, 70, 380, W - 140, 60); }
+    else {
+      g.fillStyle = '#e2e8f0'; g.font = '52px system-ui'; const y = wrap(g, L.intro, 70, 300, W - 140, 66);
+      if (msg) { g.fillStyle = 'rgba(253,224,71,.14)'; rr(g, 50, y + 10, W - 100, 110, 24); g.fill(); g.fillStyle = '#fde68a'; g.font = 'bold 46px system-ui'; wrap(g, msg, 80, y + 78, W - 160, 56); }
+    }
+  }
+  g.textAlign = 'left';
+  panelTex.needsUpdate = true;
+  startBtn.visible = game.state === 'welcome'; againBtn.visible = fullBtn.visible = game.state === 'end';
+}
+function begin() { audio(); game.t0 = performance.now(); game.time = 0; game.idle = 0; startLevel(0); }
+function finish() {
+  clearParts(); game.slots = []; game.on = false; game.state = 'end'; game.idle = 0;
+  const sc = [...scores(), game.time].sort((a, b) => a - b).slice(0, 50); try { localStorage.setItem(dayKey(), JSON.stringify(sc)); } catch (e) {}
+  drawBoard(); drawPanel(); chord([523, 659, 784, 1046, 1318]); confetti(panel.position.clone(), 120);
+  say(`Tebrikler! Üç devreyi ${Math.floor(game.time)} saniyede kurdun. Teşekkürler!`);
+}
+function reset() { clearParts(); game.slots = []; game.on = false; game.state = 'welcome'; setBuzz(false); setHum(0); drawBoard(); drawPanel(); }
+
+// ---------- Konfeti ----------
+const confs = [];
+const cGeo = new THREE.PlaneGeometry(0.014, 0.008);
+function confetti(pos, n = 70) {
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.Mesh(cGeo, new THREE.MeshBasicMaterial({ color: [0x22c55e, 0xfde047, 0x5eead4, 0xf472b6, 0x60a5fa][i % 5], side: THREE.DoubleSide }));
+    m.position.copy(pos); scene.add(m);
+    confs.push({ m, v: new V3((Math.random() - 0.5) * 1.6, 1 + Math.random() * 1.4, (Math.random() - 0.5) * 1.2), r: new V3(Math.random() * 9, Math.random() * 9, 0), life: 2.2 });
+  }
+}
+
+// =====================================================================
+//  ETKİLEŞİM
+// =====================================================================
+const held = new Map();
+const pick = ray => { raycaster.ray.copy(ray); return raycaster.intersectObjects(targets.filter(isShown), false)[0] || null; };
+const plane = new THREE.Plane(new V3(0, 1, 0), -(TABLE_Y + 0.06));
+function onDown(src, h) {
+  game.idle = 0;
+  if (!h) return false;
+  const u = h.object.userData;
+  if (u.kind === 'ui') { u.onClick(); return true; }
+  if (u.kind === 'part' && game.state === 'play') {
+    const p = u.part;
+    if (p.placed) {
+      if (p.type === 'btn' && LEVELS[game.L].press && !game.slots.some(s => !s.filled)) { held.set(src, { press: p }); game.pressed = true; p.v.cap.position.y = 0.028; blip(420, 0.04, 'square', 0.05); }
+      return true;
+    }
+    if ([...held.values()].some(x => x.p === p)) return true;
+    held.set(src, { p, dist: h.distance }); p.label.visible = false; blip(700, 0.04); haptic(0.4, 25);
+    const m = activeSlots().find(s => s.type === p.type); drawPanel(m ? 'Parlayan halkaya götür ve bırak!' : null);
+    return true;
+  }
+  return false;
+}
+function followPointer(src, v) {
+  const ray = src === 'mouse' ? mouseRay() : rayOf(src), hp = ray.intersectPlane(plane, new V3());
+  const pos = hp && hp.distanceTo(ray.origin) < 2.5 ? hp : ray.origin.clone().addScaledVector(ray.direction, v.dist);
+  pos.x = THREE.MathUtils.clamp(pos.x, -0.75, 0.75); pos.z = THREE.MathUtils.clamp(pos.z, -0.95, -0.15); pos.y = Math.max(pos.y, TABLE_Y + 0.04);
+  v.p.target = pos;
+}
+function onUp(src) {
+  const v = held.get(src); if (!v) return; held.delete(src);
+  if (v.press) { v.press.v.cap.position.y = 0.036; game.pressed = false; return; }
+  followPointer(src, v); drop(v.p);
+}
+const ctrlFactory = new XRControllerModelFactory();
+const controllers = [0, 1].map(i => {
+  const c = renderer.xr.getController(i);
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new V3(), new V3(0, 0, -1)]), new THREE.LineBasicMaterial({ color: 0x5eead4, transparent: true, opacity: 0.8 }));
+  line.scale.z = 2; c.add(line); c.userData.line = line;
+  c.addEventListener('connected', e => { c.userData.input = e.data; });
+  c.addEventListener('disconnected', () => { c.userData.input = null; });
+  const down = () => { lastInput = c.userData.input; audio(); onDown(c, pick(rayOf(c))); };
+  c.addEventListener('selectstart', down); c.addEventListener('selectend', () => onUp(c));
+  c.addEventListener('squeezestart', () => { if (!held.has(c)) down(); }); c.addEventListener('squeezeend', () => onUp(c));
+  rig.add(c);
+  const grip = renderer.xr.getControllerGrip(i); grip.add(ctrlFactory.createControllerModel(grip)); rig.add(grip);
+  return c;
+});
+function rayOf(c) { tmpM.identity().extractRotation(c.matrixWorld); const r = new THREE.Ray(); r.origin.setFromMatrixPosition(c.matrixWorld); r.direction.set(0, 0, -1).applyMatrix4(tmpM); return r; }
+renderer.xr.addEventListener('sessionstart', () => { rig.position.set(0, 0, 0); });
+renderer.xr.addEventListener('sessionend', () => { camera.position.set(0, 1.55, 0.45); });
+
+const mouse = new THREE.Vector2(-9, -9);
+let looking = false;
+const setMouse = e => mouse.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+const mouseRay = () => { raycaster.setFromCamera(mouse, camera); return raycaster.ray.clone(); };
+const el = renderer.domElement;
+el.addEventListener('pointerdown', e => { setMouse(e); audio(); lastInput = null; if (!onDown('mouse', pick(mouseRay()))) looking = true; });
+addEventListener('pointerup', e => { setMouse(e); onUp('mouse'); looking = false; });
+el.addEventListener('pointermove', e => { setMouse(e); if (looking) { yaw = THREE.MathUtils.clamp(yaw - e.movementX * 0.004, -1.2, 1.2); pitch = THREE.MathUtils.clamp(pitch - e.movementY * 0.004, -1.3, 0.6); } });
+addEventListener('keydown', e => { if (e.code === 'KeyR') reset(); if (e.code === 'Enter' && game.state !== 'play') begin(); });
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+// =====================================================================
+//  ANA DÖNGÜ
+// =====================================================================
+const clock = new THREE.Clock();
+let hovered = new Set(), panelT = 0;
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime, xr = renderer.xr.isPresenting;
+  if (!xr) camera.rotation.set(pitch, yaw, 0);
+  game.idle += dt;
+  if (game.state === 'play' || game.state === 'levelDone') {
+    game.time = (performance.now() - game.t0) / 1000;
+    panelT -= dt; if (panelT <= 0) { panelT = 1; drawPanel(panelMsg); }
+    if (game.idle > 75) reset();
+  }
+  if (game.state === 'end' && game.idle > 40) reset();
+  if (game.state === 'levelDone') { game.doneT = (game.doneAt - performance.now()) / 1000; if (game.doneT <= 0) { if (game.L + 1 < LEVELS.length) startLevel(game.L + 1); else finish(); } }
+
+  // tutulan parçalar
+  for (const [src, v] of held) if (v.p) followPointer(src, v);
+  const heldParts = new Set([...held.values()].map(v => v.p).filter(Boolean));
+  for (const p of game.parts) {
+    p.g.position.lerp(p.target, Math.min(1, dt * (heldParts.has(p) ? 18 : 9)));
+    if (!p.placed && !heldParts.has(p) && p.g.position.distanceTo(p.home) < 0.01) p.label.visible = true;
+    const s = hovered.has(p.hit) && !p.placed ? 1.12 : 1; p.g.scale.lerp(new V3(s, s, s), Math.min(1, dt * 10));
+  }
+  // halkalar + ok
+  const act = game.state === 'play' ? activeSlots() : [];
+  const holding = [...heldParts][0];
+  rings.forEach((r, i) => {
+    const s = act[i]; r.visible = !!s; if (!s) return;
+    const w = slotWorld(s); r.position.copy(BOARD.worldToLocal(w)); r.position.y = (s.y || 0) + 0.012;
+    const match = holding && holding.type === s.type, k = 1 + 0.12 * Math.sin(t * 6);
+    r.scale.setScalar(match ? k * 1.15 : k); r.material.color.set(match ? 0xfde047 : 0x5eead4); r.material.opacity = match ? 1 : 0.7;
+  });
+  arrow.visible = false;
+  if (game.state === 'play') {
+    let at = null;
+    if (holding) { const s = act.find(x => x.type === holding.type); if (s) at = slotWorld(s); }
+    else if (act.length) { const p = game.parts.find(q => !q.placed && q.type === act[0].type); if (p) at = p.g.position.clone(); }
+    else if (LEVELS[game.L].press) { const b = game.parts.find(q => q.type === 'btn'); if (b) at = b.g.position.clone(); }
+    if (at) { arrow.visible = true; arrow.position.set(at.x, at.y + 0.2 + 0.03 * Math.sin(t * 5), at.z); }
+  }
+  // devre çalışıyor mu
+  const L = LEVELS[game.L], playing = game.state === 'play' || game.state === 'levelDone';
+  let current = game.on && playing;
+  if (playing && L.press && !game.slots.some(s => !s.filled) && game.pressed) { current = true; if (game.state === 'play') completeLevel(); }
+  if (L?.press && game.state === 'levelDone') current = game.pressed || game.doneT > 3.8;
+  dots.forEach((d, i) => { d.visible = current; if (current) d.position.copy(loopAt(t * 0.22 + i * loopLen / dots.length)); });
+  const led = game.parts.find(p => p.type === 'led' && p.placed), buz = game.parts.find(p => p.type === 'buz' && p.placed), mot = game.parts.find(p => p.type === 'motor' && p.placed), prop = game.parts.find(p => p.type === 'prop' && p.placed);
+  if (led) { const on = current ? 1 : 0; led.v.lm.emissiveIntensity = 0.05 + on * 2.4; led.v.glow.scale.setScalar(0.01 + on * (0.16 + 0.02 * Math.sin(t * 9))); led.v.light.intensity = on * 1.6; }
+  const bz = !!(buz && current); setBuzz(bz && L.press);
+  if (buz) buz.v.waves.forEach((w, i) => { const ph = (t * 1.8 + i / 3) % 1; w.material.opacity = bz ? 0.9 * (1 - ph) : 0; w.scale.setScalar(0.6 + ph * 1.4); });
+  const spin = current && mot && prop ? 1 : 0; setHum(spin);
+  if (prop) prop.g.rotation.y += dt * 28 * spin;
+  // ışın + üzerine gelme
+  const rays = xr ? controllers.filter(c => c.userData.input).map(c => [c, rayOf(c)]) : (mouse.x > -2 ? [['mouse', mouseRay()]] : []);
+  const now = new Set();
+  for (const [src, ray] of rays) { const h = pick(ray); if (src !== 'mouse') src.userData.line.scale.z = h ? h.distance : 2; if (h) now.add(h.object); }
+  hovered.forEach(o => { if (!now.has(o)) o.userData.onHover?.(false); });
+  now.forEach(o => { if (!hovered.has(o)) o.userData.onHover?.(true); });
+  hovered = now;
+  el.style.cursor = held.size ? 'grabbing' : [...now].some(o => o.userData.kind) ? 'pointer' : 'default';
+  // konfeti
+  for (let i = confs.length - 1; i >= 0; i--) { const c = confs[i]; c.life -= dt; c.v.y -= 2.2 * dt; c.m.position.addScaledVector(c.v, dt); c.m.rotation.x += c.r.x * dt; c.m.rotation.y += c.r.y * dt; if (c.life <= 0 || c.m.position.y < 0) { scene.remove(c.m); c.m.material.dispose(); confs.splice(i, 1); } }
+  renderer.render(scene, camera);
+});
+reset();
+setTimeout(() => { const h = document.getElementById('help'); h.style.opacity = 0; setTimeout(() => h.remove(), 700); }, 10000);
+window.dbg = { game, begin, reset, startLevel, place: (type) => { const p = game.parts.find(q => q.type === type && !q.placed), s = activeSlots().find(x => x.type === type); if (p && s) place(p, s); }, press: (ms = 600) => { game.pressed = true; setTimeout(() => game.pressed = false, ms); }, look: (y, p) => { yaw = y; pitch = p; } };
+</script>
+</body>
+</html>
