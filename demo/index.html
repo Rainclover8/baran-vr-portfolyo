@@ -91,10 +91,27 @@ const haptic = (s = 0.5, ms = 40) => { try { lastInput?.gamepad?.hapticActuators
 let trVoice = null;
 const pickVoice = () => { const vs = speechSynthesis.getVoices().filter(v => /^tr/i.test(v.lang)); const sc = v => (/natural|neural|online/i.test(v.name) ? 4 : 0) + (/premium|enhanced/i.test(v.name) ? 3 : 0) + (/google/i.test(v.name) ? 2 : 0) + (/yelda|emel/i.test(v.name) ? 1 : 0); trVoice = vs.sort((a, b) => sc(b) - sc(a))[0] || null; };
 if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
-function say(t) {
-  if (!('speechSynthesis' in window) || !trVoice) return;
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(t.replace(/LED/g, 'le de').replace(/−/g, 'eksi').replace(/\+/g, 'artı')); u.voice = trVoice; u.lang = 'tr-TR'; u.rate = 0.98; speechSynthesis.speak(u);
+// Quest tarayıcısında Türkçe ses motoru yok: önceden kaydedilmiş ../ses/<hash>.m4a dosyaları çalınır
+const sesHash = t => { let h = 2166136261; for (const ch of t) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
+const sentencesOf = t => String(t).replace(/LED/g, 'led').replace(/−/g, 'eksi').replace(/\+/g, 'artı').split(/(?<=[.!?:;])\s+/).map(x => x.trim()).filter(x => x.length > 1);
+let sesSet = null; fetch('../ses/manifest.json').then(r => r.ok ? r.json() : null).then(m => { if (m) sesSet = new Set(m); }).catch(() => {});
+const sesCache = new Map(); let sesGen = 0, sesSrc = null;
+window.__said = new Map();
+async function say(t) {
+  const parts = sentencesOf(t); parts.forEach(x => window.__said.set(sesHash(x), x));
+  const gen = ++sesGen; try { sesSrc?.stop(); } catch (e) {}
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  if (!(sesSet && parts.every(x => sesSet.has(sesHash(x)))) && trVoice) { parts.forEach(x => { const u = new SpeechSynthesisUtterance(x); u.voice = trVoice; u.lang = 'tr-TR'; u.rate = 0.98; speechSynthesis.speak(u); }); return; }
+  const a = audio(); if (!a || !sesSet) return;
+  for (const x of parts) {
+    const h = sesHash(x); if (!sesSet.has(h)) continue;
+    try {
+      let buf = sesCache.get(h); if (!buf) { buf = await fetch(`../ses/${h}.m4a`).then(r => r.arrayBuffer()).then(b => a.decodeAudioData(b)); sesCache.set(h, buf); }
+      if (gen !== sesGen) return;
+      const src = a.createBufferSource(), g = a.createGain(); g.gain.value = 1.6; src.buffer = buf; src.connect(g).connect(a.destination); sesSrc = src; src.start();
+      await new Promise(r => { src.onended = r; }); if (gen !== sesGen) return;
+    } catch (e) {}
+  }
 }
 
 // ---------- Yazı yardımcıları ----------
@@ -360,7 +377,7 @@ function finish() {
   clearParts(); game.slots = []; game.on = false; game.state = 'end'; game.idle = 0;
   const sc = [...scores(), game.time].sort((a, b) => a - b).slice(0, 50); try { localStorage.setItem(dayKey(), JSON.stringify(sc)); } catch (e) {}
   drawBoard(); drawPanel(); chord([523, 659, 784, 1046, 1318]); confetti(panel.position.clone(), 120);
-  say(`Tebrikler! Üç devreyi ${Math.floor(game.time)} saniyede kurdun. Teşekkürler!`);
+  say('Tebrikler! Üç devreyi de kurdun. Gerçek bir mühendis gibi! Teşekkürler!');
 }
 function reset() { clearParts(); game.slots = []; game.on = false; game.state = 'welcome'; setBuzz(false); setHum(0); drawBoard(); drawPanel(); }
 
@@ -507,7 +524,9 @@ renderer.setAnimationLoop(() => {
 });
 reset();
 setTimeout(() => { const h = document.getElementById('help'); h.style.opacity = 0; setTimeout(() => h.remove(), 700); }, 10000);
-window.dbg = { game, begin, reset, startLevel, place: (type) => { const p = game.parts.find(q => q.type === type && !q.placed), s = activeSlots().find(x => x.type === type); if (p && s) place(p, s); }, press: (ms = 600) => { game.pressed = true; setTimeout(() => game.pressed = false, ms); }, look: (y, p) => { yaw = y; pitch = p; } };
+addEventListener('pointerdown', () => audio(), { capture: true });
+renderer.xr.addEventListener('sessionstart', () => audio());
+window.dbg = { LEVELS, say, game, begin, reset, startLevel, place: (type) => { const p = game.parts.find(q => q.type === type && !q.placed), s = activeSlots().find(x => x.type === type); if (p && s) place(p, s); }, press: (ms = 600) => { game.pressed = true; setTimeout(() => game.pressed = false, ms); }, look: (y, p) => { yaw = y; pitch = p; } };
 </script>
 </body>
 </html>

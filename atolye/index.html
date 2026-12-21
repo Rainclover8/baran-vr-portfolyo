@@ -1258,17 +1258,42 @@ function pickVoice() {
   trVoice = tr.sort((a, b) => score(b) - score(a))[0] || null; updateSesBtn();
 }
 let sesBtnRef = null;
-function updateSesBtn() { if (!sesBtnRef) return; sesBtnRef.setText(!hasTTS || (voicesLoaded && !trVoice) ? 'SES: TÜRKÇE YOK' : ttsOn ? 'SES: AÇIK' : 'SES: KAPALI'); }
-function toggleTTS() { ttsOn = !ttsOn; try { localStorage.setItem('atolye-ses', ttsOn ? '1' : '0'); } catch (e) {} if (!ttsOn && hasTTS) speechSynthesis.cancel(); updateSesBtn(); if (ttsOn) repeatInstruction(); }
+function updateSesBtn() { if (!sesBtnRef) return; sesBtnRef.setText(!sesSet && (!hasTTS || (voicesLoaded && !trVoice)) ? 'SES: TÜRKÇE YOK' : ttsOn ? 'SES: AÇIK' : 'SES: KAPALI'); }
+function toggleTTS() { ttsOn = !ttsOn; try { localStorage.setItem('atolye-ses', ttsOn ? '1' : '0'); } catch (e) {} if (!ttsOn) { if (hasTTS) speechSynthesis.cancel(); sesStop(); } updateSesBtn(); if (ttsOn) repeatInstruction(); }
 if (hasTTS) { pickVoice(); speechSynthesis.addEventListener?.('voiceschanged', pickVoice); }
-const SAY = [[/\n/g, '. '], [/[→↔]/g, ', '], [/×/g, ' çarpı '], [/kΩ/g, ' kiloohm'], [/Ω/g, ' ohm'], [/°C/g, ' derece'], [/~/g, ''], [/≈/g, ' yaklaşık '], [/[−–]/g, ' eksi '], [/\+/g, ' artı '],
+const SAY = [[/\n/g, '. '], [/#include/g, 'inklud'], [/\bdigitalWrite\b/g, 'dicital rayt'], [/\banalogWrite\b/g, 'analog rayt'], [/\banalogRead\b/g, 'analog rid'], [/\bpinMode\b/g, 'pin mod'], [/\bdelay\b/g, 'dilay'], [/\bsetup\b/g, 'setap'], [/\bloop\b/g, 'luup'], [/\bHIGH\b/g, 'hay'], [/\bLOW\b/g, 'lov'], [/\bOUTPUT\b/g, 'autput'], [/Serial\.println/g, 'seriyal print layn'], [/\bservo\.write\b/g, 'servo rayt'], [/\bservo\.attach\b/g, 'servo ataç'], [/\bfor\b(?= \()/g, 'for'], [/[(){};]/g, ' '], [/[→↔]/g, ', '], [/×/g, ' çarpı '], [/kΩ/g, ' kiloohm'], [/Ω/g, ' ohm'], [/°C/g, ' derece'], [/~/g, ''], [/≈/g, ' yaklaşık '], [/[−–]/g, ' eksi '], [/\+/g, ' artı '],
   [/\b(\d+)\s?V\b/g, '$1 volt'], [/\bmA\b/g, 'miliamper'], [/\bmV\b/g, 'milivolt'], [/µs/g, 'mikrosaniye'], [/\bkHz\b/g, 'kilohertz'],
   [/\bGND\b/g, 'ge en de'], [/\bVCC\b/g, 've se se'], [/\bSDA\b/g, 'es de a'], [/\bSCL\b/g, 'es se le'], [/\bLCD\b/g, 'le se de'], [/\bLED('?)/g, 'led$1'], [/\bPWM\b/g, 'pe ve me'], [/\bI2C\b/g, 'i kare se'],
   [/\bRGB\b/g, 'ar ge be'], [/\bDC\b/g, 'de se'], [/\bNPN\b/g, 'en pe en'], [/\bTRIG\b/g, 'trig'], [/\bECHO\b/g, 'eko'], [/\bUSB\b/g, 'u es be'], [/\bLM35\b/g, 'le me otuz beş'], [/\bHC-SR04\b/g, 'ha se es er sıfır dört'],
   [/\b([a-j])(\d{1,2})\b/g, '$1 $2'], [/\bD(\d+)\b/g, 'de $1'], [/\bA(\d)\b/g, 'a $1'], [/\b([A-ZÇĞİÖŞÜ]{3,})\b/g, m => m.toLocaleLowerCase('tr')], [/['’]/g, ''], [/\s+/g, ' '], [/\s+([,.!?])/g, '$1'], [/([,.])\1+/g, '$1']];
 const forSpeech = t => SAY.reduce((s, [a, b]) => s.replace(a, b), String(t)).trim();
+// Hazır ses dosyaları (Quest tarayıcısında Türkçe ses motoru yok): ../ses/<hash>.m4a
+const sesHash = t => { let h = 2166136261; for (const ch of t) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
+const sentencesOf = text => forSpeech(text).split(/(?<=[.!?:;])\s+/).map(x => x.trim()).filter(x => x.length > 1);
+let sesSet = null; fetch('../ses/manifest.json').then(r => r.ok ? r.json() : null).then(m => { if (m) { sesSet = new Set(m); updateSesBtn(); } }).catch(() => {});
+const sesCache = new Map(); let sesGen = 0, sesSrc = null;
+function sesStop() { sesGen++; try { sesSrc?.stop(); } catch (e) {} sesSrc = null; }
+async function sesPlay(list) {
+  const gen = ++sesGen; const a = audio(); if (!a) return;
+  for (const t of list) {
+    const h = sesHash(t); if (!sesSet?.has(h)) continue;
+    try {
+      let buf = sesCache.get(h);
+      if (!buf) { buf = await fetch(`../ses/${h}.m4a`).then(r => r.arrayBuffer()).then(b => a.decodeAudioData(b)); sesCache.set(h, buf); }
+      if (gen !== sesGen) return;
+      const src = a.createBufferSource(), g = a.createGain(); g.gain.value = 1.6; src.buffer = buf; src.connect(g).connect(a.destination); sesSrc = src;
+      bot.talkUntil = nowS() + buf.duration + 0.2; src.start();
+      await new Promise(r => { src.onended = r; });
+      if (gen !== sesGen) return;
+    } catch (e) {}
+  }
+  if (gen === sesGen) bot.talkUntil = 0;
+}
+window.__said = new Map();
 function speakQueue(text) {
-  const parts = forSpeech(text).split(/(?<=[.!?:;])\s+/).filter(x => x.trim().length > 1);
+  const parts = sentencesOf(text);
+  parts.forEach(x => window.__said.set(sesHash(x), x));
+  if (sesSet && parts.every(x => sesSet.has(sesHash(x))) || !(hasTTS && trVoice)) { if (hasTTS) speechSynthesis.cancel(); sesPlay(parts); return; }
   parts.forEach((part, i) => {
     const u = new SpeechSynthesisUtterance(part); u.lang = trVoice.lang || 'tr-TR'; u.voice = trVoice; u.rate = 0.95; u.pitch = 1.0; u.volume = 1;
     if (i === 0) u.onstart = () => { bot.talkUntil = nowS() + 60; };
@@ -1279,12 +1304,13 @@ function speakQueue(text) {
 function botSay(text, speak = text) {
   bot.bubble.setText(text); bot.bubble.visible = true; bot.bubbleT = Math.max(3, text.length * 0.08);
   bot.talkUntil = nowS() + Math.min(10, 0.6 + speak.length * 0.055);
-  if (hasTTS && ttsOn && trVoice) {
+  sesStop();
+  if (ttsOn && ((hasTTS && trVoice) || sesSet)) {
     try {
-      speechSynthesis.cancel();
+      if (hasTTS) speechSynthesis.cancel();
       setTimeout(() => speakQueue(speak), 60);
     } catch (e) {}
-  }
+  } else sentencesOf(speak).forEach(x => window.__said.set(sesHash(x), x));
 }
 function botMood(m, dur = 2) { bot.mood = m; bot.moodT = dur; }
 const qDown = new V3(0, -1, 0);
@@ -2519,7 +2545,9 @@ renderer.setAnimationLoop(() => {
 });
 
 { const first = !appMode; setAppMode(appMode || 'elek'); if (first) { try { localStorage.removeItem('atolye-mod'); } catch (e) {} openModeChooser(); setStatus('Hoş geldin! Önce nasıl çalışmak istediğini seç', 8); } }
-window.dbg = { kb, vm, BP, kbSet, kbAdd, kbUpload, kbMove, kbDelete, kbCycle, setAppMode, get appMode() { return appMode; }, CODE_LESSONS, get prog() { return prog; }, rig, camera, look: (y, p) => { yaw = y; pitch = p; }, placePart, addWire, removeWire, removePart, setTool, setProgram, parts, wires, solve, done,
+addEventListener('pointerdown', () => audio(), { capture: true });
+renderer.xr.addEventListener('sessionstart', () => audio());
+window.dbg = { cards: { burnCard, motorPinCard, motorResCard, baseCard, shortCard, reversedCard, moduleCard, revPowerCard, lcdCard, tempCard }, botSay, repeatInstruction, finishLesson, setMode, openModeChooser, sentencesOf, sesHash, kb, vm, BP, kbSet, kbAdd, kbUpload, kbMove, kbDelete, kbCycle, setAppMode, get appMode() { return appMode; }, CODE_LESSONS, get prog() { return prog; }, rig, camera, look: (y, p) => { yaw = y; pitch = p; }, placePart, addWire, removeWire, removePart, setTool, setProgram, parts, wires, solve, done,
   startLesson, nextStep, showMe, setMode, coach, LESSONS, bot, botG, readA1, get ctx() { return ctxNow; }, diagnose, showDiagnosis, card, get seen() { return seen; }, get obstacleT() { return obstacleT; }, set obstacleT(v) { obstacleT = v; } };
 </script>
 </body>
