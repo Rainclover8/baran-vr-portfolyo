@@ -15,8 +15,9 @@ Meta Quest için WebXR ile hazırlanmış iki sayfalık bir proje. Kurulum gerek
 - Küçük monitör VR Elektronik Atölyesi'ne açılan bir kapı
 
 ## VR Elektronik Atölyesi (`atolye/index.html`)
-- İki mod: **Elektronik** (kodsuz, hazır programlar düz Türkçe anlatılır) ve **Yazılım + Elektronik** (kod blokları + gerçek Arduino kodu)
-- Kod panosu: blokla program yaz, Arduino C++ kodu canlı üretilir, çalışan satır sarı yanar, seri monitör
+- Kart: **Deneyap Kart** (ESP32). Pin sırası ve adları resmi pin diyagramına göre; 3,3V'luk pine 5V verilirse eğitmen uyarır
+- İki mod: **Elektronik** (kodsuz, hazır programlar düz Türkçe anlatılır) ve **Yazılım + Elektronik** (kod blokları + gerçek Deneyap Kart kodu)
+- Kod panosu: blokla program yaz, Deneyap Kart için C++ kodu canlı üretilir, çalışan satır sarı yanar, seri monitör
 - Breadboard + geliştirme kartı, gerçek zamanlı devre çözücü (direnç, polarite, kısa devre, PWM, transistör)
 - Parçalar: LED, direnç, buton, buzzer, potansiyometre, servo, HC-SR04, 16x2 I2C LCD, LM35, RGB LED, DC motor, NPN transistör
 - 12 elektronik + 8 kodlama dersiyle sıfırdan eğitim, robot eğitmen **VOLT** (lazerle gösterir, Türkçe konuşur)

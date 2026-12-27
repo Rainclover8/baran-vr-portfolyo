@@ -334,7 +334,8 @@ function netOf(id) {
   if (RAILS.has(r)) return 'R' + r;
   return (+r < 5 ? 'T' : 'B') + c;
 }
-const PIN_NAMES = { P5V: '5V', PGND: 'GND', PGND2: 'GND', PA0: 'A0', PA1: 'A1', PA4: 'A4 (SDA)', PA5: 'A5 (SCL)', PD7: 'D7', PD8: 'D8', PD9: 'D9', PD10: 'D10', PD11: 'D11', PD13: 'D13' };
+const PIN_NAMES = { P5V: '5V', P3V3: '3V3', P3V3B: '3V3', PGND: 'GND', PGND2: 'GND', PGND3: 'GND', PVBAT: 'VBAT', PEN: 'EN', PSDA: 'SDA (D10)', PSCL: 'SCL (D11)', PTX: 'TX (D2)', PRX: 'RX (D3)', PMOSI: 'MOSI (D7)', PMISO: 'MISO (D6)', PSCK: 'SCK (D5)', PDAC1: 'DAC1', PDAC2: 'DAC2' };
+for (const n of ['A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'D0', 'D1', 'D4', 'D8', 'D9', 'D12', 'D13', 'D14', 'D15']) PIN_NAMES['P' + n] = n;
 function lbl(id) { // insanın okuyacağı delik adı: "a4", "5V pini"
   if (id.startsWith('P')) return PIN_NAMES[id] + ' pini';
   const [r, c] = id.split(':');
@@ -345,42 +346,60 @@ const holeMark = new THREE.Mesh(new THREE.RingGeometry(0.006, 0.0095, 20), new T
 holeMark.rotation.x = -Math.PI / 2; holeMark.renderOrder = 10; holeMark.visible = false; scene.add(holeMark);
 
 // =====================================================================
-//  GELİŞTİRME KARTI
+//  DENEYAP KART
 // =====================================================================
 const DEV = new THREE.Group(); DEV.position.set(-0.58, TABLE_Y, -0.66); scene.add(DEV);
 const pins = {};
-const PINS = [['P5V', '5V', '#fca5a5'], ['PGND', 'GND', '#93c5fd'], ['PA0', 'A0', '#86efac'], ['PA1', 'A1', '#86efac'],
-  ['PA4', 'A4 SDA', '#c4b5fd'], ['PA5', 'A5 SCL', '#c4b5fd'], ['PD7', 'D7', '#fde68a'], ['PD8', 'D8', '#fde68a'],
-  ['PD9', 'D9~', '#fdba74'], ['PD10', 'D10~', '#fdba74'], ['PD11', 'D11~', '#fdba74'], ['PD13', 'D13', '#fde68a'], ['PGND2', 'GND', '#93c5fd']];
+// Deneyap Kart (ESP32-WROVER-E) resmi pin sırası: USB bize bakarken sol sütun 1–16, sağ sütun 32–17 (yukarıdan aşağı)
+const CP = { pwr: '#fca5a5', gnd: '#93c5fd', an: '#fdba74', dig: '#86efac', i2c: '#c4b5fd', oth: '#94a3b8' };
+const PIN_L = [['PEN', 'EN', CP.oth], ['PA0', 'A0', CP.an], ['PA1', 'A1', CP.an], ['PA2', 'A2', CP.an], ['PA3', 'A3', CP.an], ['PA4', 'A4', CP.an], ['PA5', 'A5', CP.an], ['PDAC1', 'DAC1', CP.oth], ['PDAC2', 'DAC2', CP.oth],
+  ['PD15', 'D15', CP.dig], ['PD14', 'D14', CP.dig], ['PD13', 'D13', CP.dig], ['PD12', 'D12', CP.dig], ['PVBAT', 'VBAT', CP.oth], ['P5V', '5V', CP.pwr], ['PGND', 'GND', CP.gnd]];
+const PIN_R = [['PGND3', 'GND', CP.gnd], ['PD0', 'D0', CP.dig], ['PD1', 'D1', CP.dig], ['PTX', 'TX', CP.oth], ['PRX', 'RX', CP.oth], ['PD4', 'D4', CP.dig], ['PSCK', 'SCK', CP.oth], ['PMISO', 'MISO', CP.oth], ['PMOSI', 'MOSI', CP.oth],
+  ['PD8', 'D8', CP.dig], ['PD9', 'D9', CP.dig], ['PSDA', 'SDA', CP.i2c], ['PSCL', 'SCL', CP.i2c], ['P3V3', '3V3', CP.pwr], ['P3V3B', '3V3', CP.pwr], ['PGND2', 'GND', CP.gnd]];
+const PINS = [...PIN_L, ...PIN_R];
+const USED_PINS = ['P5V', 'P3V3', 'PGND', 'PGND2', 'PA0', 'PA1', 'PSDA', 'PSCL', 'PD0', 'PD1', 'PD9', 'PD13', 'PD14', 'PD15'];
+// 3,3V'tan fazlasına dayanamayan uçlar
+const LOGIC_PINS = PINS.map(p => p[0]).filter(id => !/^P(GND|5V|VBAT)/.test(id));
 let onboardL, pwrLed, shortWarn;
 {
-  const boardTex = canvasTex(800, 560, (g, w, h) => {
-    g.fillStyle = '#0f6f7c'; g.fillRect(0, 0, w, h);
-    g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 3;
-    for (let i = 0; i < 18; i++) { g.beginPath(); g.moveTo(120 + Math.random() * 380, 100 + Math.random() * 360); g.lineTo(120 + Math.random() * 400, 100 + Math.random() * 360); g.stroke(); }
-    g.fillStyle = '#fff'; g.font = 'bold 44px system-ui'; g.fillText('GELİŞTİRME KARTI', 60, 520);
-    g.font = '28px system-ui'; g.fillText('ON', 600, 470); g.fillText('L', 615, 200);
+  const W = 0.17, D = 0.35, pitch = 0.0185, X0 = 0.072;
+  const boardTex = canvasTex(680, 1400, (g, w, h) => {
+    g.fillStyle = '#a3151c'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(255,170,160,.22)'; g.lineWidth = 3;
+    for (let i = 0; i < 26; i++) { const x = 130 + Math.random() * 400, y = 800 + Math.random() * 420; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (Math.random() - 0.5) * 160, y); g.lineTo(x + (Math.random() - 0.5) * 160, y + Math.random() * 90); g.stroke(); }
+    g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = 'bold 54px system-ui'; g.fillText('DENEYAP KART', w / 2, 905);
+    g.font = '26px system-ui'; g.fillText('RGB', w / 2 + 88, 828); g.fillText('GÜÇ', w - 165, 1255); g.fillText('RES', 150, 1340); g.fillText('BUT', w - 150, 1340);
   });
-  const W = 0.36, D = 0.25;
-  const pcb = new THREE.Mesh(new THREE.BoxGeometry(W, 0.008, D), [mat(0x0d5e69), mat(0x0d5e69), new THREE.MeshStandardMaterial({ map: boardTex }), mat(0x0d5e69), mat(0x0d5e69), mat(0x0d5e69)]);
+  const red = mat(0x7d1016);
+  const pcb = new THREE.Mesh(new THREE.BoxGeometry(W, 0.008, D), [red, red, new THREE.MeshStandardMaterial({ map: boardTex, roughness: 0.5 }), red, red, red]);
   pcb.position.y = 0.014; DEV.add(pcb);
-  [[-0.16, -0.11], [0.16, -0.11], [-0.16, 0.11], [0.16, 0.11]].forEach(([x, z]) => { const s = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.01, 10), mat(0xcccccc)); s.position.set(x, 0.005, z); DEV.add(s); });
-  box(0.07, 0.035, 0.06, mat(0xb8bcc2, { metalness: 0.8, roughness: 0.3 }), -0.15, 0.035, -0.06, DEV);
-  box(0.06, 0.03, 0.05, mat(0x111111), -0.15, 0.033, 0.07, DEV);
-  box(0.08, 0.008, 0.08, mat(0x1a1a1a), -0.02, 0.022, 0.0, DEV);
-  const chipLbl = planeLabel('MCU', 0.06, { font: 140, bg: null, color: '#bbb' }); chipLbl.rotation.x = -Math.PI / 2; chipLbl.position.set(-0.02, 0.0265, 0); DEV.add(chipLbl);
-  box(0.03, 0.025, 0.235, mat(0x111111), 0.155, 0.03, 0.0, DEV);
-  PINS.forEach(([id, name, col], i) => {
-    const z = -0.108 + i * 0.018;
-    const p = box(0.02, 0.012, 0.014, mat(0xd4a017, { metalness: 0.8, roughness: 0.3 }), 0.155, 0.047, z, DEV);
-    addTarget(p, 'pin', { pin: id });
-    const l = planeLabel(name, 0.05, { font: 140, bg: 'rgba(0,0,0,.7)', color: col, radius: 30 });
-    l.rotation.x = -Math.PI / 2; l.position.set(0.205, 0.03, z); DEV.add(l);
-    pins[id] = p;
+  const top = 0.018;
+  // ESP32-WROVER-E modülü: siyah anten + metal kapak
+  box(0.1, 0.006, 0.17, mat(0x24272c), 0, top + 0.003, -0.085, DEV);
+  box(0.088, 0.009, 0.128, mat(0xc3c7d6, { metalness: 0.6, roughness: 0.35 }), 0, top + 0.0095, -0.068, DEV);
+  for (let i = 0; i < 5; i++) box(0.004, 0.001, 0.022, mat(0x8a7a3a), -0.03 + i * 0.014, top + 0.0065, -0.153, DEV);
+  const chipLbl = planeLabel('ESP32', 0.06, { font: 140, bg: null, color: '#4b5563' }); chipLbl.rotation.x = -Math.PI / 2; chipLbl.position.set(0, top + 0.0145, -0.068); DEV.add(chipLbl);
+  box(0.034, 0.014, 0.034, mat(0xc9ccd2, { metalness: 0.8, roughness: 0.3 }), 0, top + 0.007, 0.166, DEV); // mikro USB
+  box(0.026, 0.012, 0.026, mat(0xe8e4c8), -0.04, top + 0.006, 0.115, DEV);  // Li-Po
+  box(0.016, 0.009, 0.024, mat(0xe8e4c8), 0.045, top + 0.0045, 0.115, DEV); // I2C konnektörü
+  box(0.02, 0.004, 0.02, mat(0x17181b), 0.012, top + 0.002, 0.112, DEV);
+  box(0.013, 0.004, 0.013, mat(0x17181b), 0.033, top + 0.002, 0.07, DEV);   // IMU
+  [-0.041, 0.041].forEach(x => { box(0.014, 0.006, 0.014, mat(0xe5e7eb), x, top + 0.003, 0.15, DEV); const c = new THREE.Mesh(new THREE.CylinderGeometry(0.0042, 0.0042, 0.004, 14), mat(0x2a2a2a)); c.position.set(x, top + 0.008, 0.15); DEV.add(c); });
+  const gold = mat(0xd4a017, { metalness: 0.8, roughness: 0.3 });
+  [[PIN_L, -1], [PIN_R, 1]].forEach(([list, sd]) => {
+    box(0.014, 0.018, pitch * 16, mat(0x111111), sd * X0, top + 0.009, -0.012, DEV);
+    list.forEach(([id, name, col], i) => {
+      const z = -0.012 + (i - 7.5) * pitch;
+      const p = box(0.016, 0.012, 0.0135, gold, sd * X0, top + 0.022, z, DEV);
+      addTarget(p, 'pin', { pin: id });
+      const l = planeLabel(name, 0.056, { font: 215, bg: 'rgba(0,0,0,.72)', color: col, radius: 30 });
+      l.rotation.x = -Math.PI / 2; l.position.set(sd * 0.116, 0.03, z); DEV.add(l);
+      pins[id] = p;
+    });
   });
-  const ledGeo = new THREE.BoxGeometry(0.012, 0.006, 0.008);
-  onboardL = new THREE.Mesh(ledGeo, new THREE.MeshStandardMaterial({ color: 0xffb020, emissive: 0xffb020, emissiveIntensity: 0 })); onboardL.position.set(0.09, 0.021, -0.065); DEV.add(onboardL);
-  pwrLed = new THREE.Mesh(ledGeo, new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x22c55e, emissiveIntensity: 2 })); pwrLed.position.set(0.09, 0.021, 0.085); DEV.add(pwrLed);
+  const ledGeo = new THREE.BoxGeometry(0.009, 0.005, 0.009);
+  onboardL = new THREE.Mesh(ledGeo, new THREE.MeshStandardMaterial({ color: 0x9db4ff, emissive: 0x2f6bff, emissiveIntensity: 0 })); onboardL.position.set(0.006, top + 0.0025, 0.03); DEV.add(onboardL);
+  pwrLed = new THREE.Mesh(ledGeo, new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x22c55e, emissiveIntensity: 2 })); pwrLed.position.set(0.058, top + 0.0025, 0.136); DEV.add(pwrLed);
   shortWarn = label('KISA DEVRE!', 0.3, { font: 120, h: 220, bg: 'rgba(200,20,30,.92)' });
   shortWarn.position.set(0, 0.16, 0); shortWarn.visible = false; DEV.add(shortWarn);
 }
@@ -392,19 +411,19 @@ const pinWorld = (id) => pins[id].getWorldPosition(new V3()).add(new V3(0, 0.006
 const PROGRAMS = [
   { id: 'off', name: 'Boş', code: ['void setup() { }', 'void loop() {', '  // boş: hiçbir pin sürülmüyor', '}'],
     serial: () => appMode === 'kod' ? "Kart boş. Blokları dizip YÜKLE ▶ KARTA'ya bas." : 'Program boş. PROGRAM düğmesiyle bir kod seç.' },
-  { id: 'on', name: 'D13 Açık', code: ['void setup() {', '  pinMode(13, OUTPUT);', '}', 'void loop() {', '  digitalWrite(13, HIGH);', '}'],
-    d13: () => true, serial: () => 'D13 = HIGH (5V)' },
-  { id: 'blink', name: 'Yanıp Sön', code: ['void loop() {', '  digitalWrite(13, HIGH);', '  delay(500);', '  digitalWrite(13, LOW);', '  delay(500);', '}'],
+  { id: 'on', name: 'D13 Açık', code: ['void setup() {', '  pinMode(D13, OUTPUT);', '}', 'void loop() {', '  digitalWrite(D13, HIGH);', '}'],
+    d13: () => true, serial: () => 'D13 = HIGH (3,3V)' },
+  { id: 'blink', name: 'Yanıp Sön', led: true, code: ['void loop() {', '  digitalWrite(D13, HIGH);', '  digitalWrite(LED_BUILTIN, HIGH);', '  delay(500);', '  digitalWrite(D13, LOW);', '  digitalWrite(LED_BUILTIN, LOW);', '  delay(500);', '}'],
     d13: c => Math.floor(c.t * 2) % 2 === 0, serial: c => 'D13 = ' + (c.d13 ? 'HIGH  ●' : 'LOW   ○') },
-  { id: 'sweep', name: 'Servo Tarama', code: ['#include <Servo.h>', 'Servo s; // s.attach(9);', 'void loop() {', '  for (a = 0; a <= 180; a++) {', '    s.write(a); delay(15);', '  }', '  // sonra 180 → 0 geri', '}'],
+  { id: 'sweep', name: 'Servo Tarama', code: ['#include <ESP32Servo.h>', 'Servo s; // s.attach(D9);', 'void loop() {', '  for (a = 0; a <= 180; a++) {', '    s.write(a); delay(15);', '  }', '  // sonra 180 → 0 geri', '}'],
     servo: c => 90 - 90 * Math.cos(c.t * Math.PI / 2.4), serial: c => `s.write(${Math.round(c.servoTarget)})  → açı ${Math.round(c.servoTarget)}°` },
-  { id: 'potservo', name: 'Pot → Servo', code: ['void loop() {', '  int v = analogRead(A0); // 0–1023', '  int a = map(v, 0, 1023, 0, 180);', '  s.write(a);', '  Serial.println(a);', '  delay(15);', '}'],
-    servo: c => c.a0 == null ? 90 + 50 * Math.sin(c.t * 7) * Math.sin(c.t * 2.3) : c.a0 / 1023 * 180,
-    serial: c => c.a0 == null ? 'A0 boşta! Rastgele değerler okunuyor.' : `A0 = ${Math.round(c.a0)}  → açı ${Math.round(c.a0 / 1023 * 180)}°` },
-  { id: 'dist', name: 'Mesafe Ölçer', code: ['void loop() {', '  digitalWrite(7, HIGH); // TRIG', '  delayMicroseconds(10);', '  digitalWrite(7, LOW);', '  long t = pulseIn(8, HIGH); // ECHO', '  int cm = t * 0.034 / 2;', '  digitalWrite(13, cm < 20);', '}'],
+  { id: 'potservo', name: 'Pot → Servo', code: ['void loop() {', '  int v = analogRead(A0); // 0–4095', '  int a = map(v, 0, 4095, 0, 180);', '  s.write(a);', '  Serial.println(a);', '  delay(15);', '}'],
+    servo: c => c.a0 == null ? 90 + 50 * Math.sin(c.t * 7) * Math.sin(c.t * 2.3) : c.a0 / 4095 * 180,
+    serial: c => c.a0 == null ? 'A0 boşta! Rastgele değerler okunuyor.' : `A0 = ${Math.round(c.a0)}  → açı ${Math.round(c.a0 / 4095 * 180)}°` },
+  { id: 'dist', name: 'Mesafe Ölçer', code: ['void loop() {', '  digitalWrite(D0, HIGH); // TRIG', '  delayMicroseconds(10);', '  digitalWrite(D0, LOW);', '  long t = pulseIn(D1, HIGH); // ECHO', '  int cm = t * 0.034 / 2;', '  digitalWrite(D13, cm < 20);', '}'],
     d13: c => c.dist != null && c.dist < 20, sonar: true,
     serial: c => c.dist == null ? 'Mesafe: 0 cm (sensör yanıt vermiyor)' : `Mesafe: ${c.dist} cm` + (c.dist < 20 ? '   YAKIN!' : '') },
-  { id: 'park', name: 'Park Sensörü', code: ['void loop() {', '  int cm = mesafeOlc();', '  if (cm < 100) {', '    digitalWrite(13, HIGH); delay(cm * 5);', '    digitalWrite(13, LOW);  delay(cm * 5);', '  }', '}'],
+  { id: 'park', name: 'Park Sensörü', code: ['void loop() {', '  int cm = mesafeOlc();', '  if (cm < 100) {', '    digitalWrite(D13, HIGH); delay(cm * 5);', '    digitalWrite(D13, LOW);  delay(cm * 5);', '  }', '}'],
     d13: c => c.dist != null && (c.dist < 10 || (c.dist < 100 && (c.t * 1000) % (c.dist * 10) < c.dist * 5)), sonar: true,
     serial: c => c.dist == null ? 'Mesafe: 0 cm (sensör yanıt vermiyor)' : c.dist < 100 ? `Mesafe: ${c.dist} cm · bip aralığı ${c.dist * 5} ms` : `Mesafe: ${c.dist} cm · uzak, sessiz` },
 ];
@@ -412,26 +431,26 @@ PROGRAMS.find(p => p.id === 'dist').lcd = c => [`Mesafe: ${c.dist ?? 0} cm`, c.d
 PROGRAMS.push(
   { id: 'lcd', name: 'LCD Merhaba', code: ['#include <LiquidCrystal_I2C.h>', 'LiquidCrystal_I2C lcd(0x27, 16, 2);', 'void setup() { lcd.init(); lcd.backlight(); }', 'void loop() {', '  lcd.setCursor(0, 0); lcd.print("Merhaba Dunya!");', '  lcd.setCursor(0, 1); lcd.print(millis()/1000);', '}'],
     lcd: c => ['Merhaba Dunya!', `Sure: ${Math.floor(c.pt)} sn`],
-    serial: c => c.lcdOk ? `I2C: 0x27 adresinde LCD bulundu · ${Math.floor(c.pt)} sn` : 'I2C: LCD bulunamadı! (SDA → A4, SCL → A5 bağlı mı?)' },
-  { id: 'temp', name: 'Termometre', code: ['void loop() {', '  int v = analogRead(A1);       // 0–1023', '  float mV = v * 5000.0 / 1023; // gerilim', '  float c = mV / 10;  // LM35: 10 mV/°C', '  lcd.print(c);  Serial.println(c);', '  digitalWrite(13, c > 30); // termostat', '  delay(500);', '}'],
+    serial: c => c.lcdOk ? `I2C: 0x27 adresinde LCD bulundu · ${Math.floor(c.pt)} sn` : 'I2C: LCD bulunamadı! (SDA ve SCL doğru bağlı mı?)' },
+  { id: 'temp', name: 'Termometre', code: ['void loop() {', '  int v = analogRead(A1);       // 0–4095', '  float mV = v * 3300.0 / 4095; // gerilim', '  float c = mV / 10;  // LM35: 10 mV/°C', '  lcd.print(c);  Serial.println(c);', '  digitalWrite(D13, c > 30); // termostat', '  delay(500);', '}'],
     d13: c => c.tempC != null && c.tempC > 30,
     lcd: c => c.tempC == null ? ['Sicaklik: ???', 'Sensor yok!'] : [`Sicaklik:${c.tempC.toFixed(1)}°C`, c.tempC > 30 ? 'SICAK! Fan: ACIK' : 'Durum: Normal'],
-    serial: c => c.a1 == null ? `A1 boşta! Anlamsız değer: ${Math.floor(Math.random() * 1023)}` : `A1 = ${Math.round(c.a1)} → ${Math.round(c.a1 * 5000 / 1023)} mV → ${c.tempC.toFixed(1)} °C` + (c.tempC > 30 ? '  SICAK!' : '') },
+    serial: c => c.a1 == null ? `A1 boşta! Anlamsız değer: ${Math.floor(Math.random() * 4095)}` : `A1 = ${Math.round(c.a1)} → ${Math.round(c.a1 * 3300 / 4095)} mV → ${c.tempC.toFixed(1)} °C` + (c.tempC > 30 ? '  SICAK!' : '') },
 );
 const hue = h => [0, 4, 2].map(o => THREE.MathUtils.clamp(Math.abs(((h * 6 + o) % 6) - 3) - 1, 0, 1));
 PROGRAMS.push(
-  { id: 'rgb', name: 'RGB Gökkuşağı', code: ['void loop() {', '  for (int h = 0; h < 360; h++) {', '    renkHesapla(h);     // tonu R, G, B\'ye çevir', '    analogWrite(9, r);  // kırmızı', '    analogWrite(10, g); // yeşil', '    analogWrite(11, b); // mavi', '    delay(10);', '  }', '}'],
-    pins: c => { const [r, g, b] = hue((c.pt * 0.22) % 1); return { PD9: r, PD10: g, PD11: b }; },
-    serial: c => `R = ${Math.round(c.pins.PD9 * 255)}   G = ${Math.round(c.pins.PD10 * 255)}   B = ${Math.round(c.pins.PD11 * 255)}` },
-  { id: 'motor', name: 'Motor Hız (PWM)', code: ['void loop() {', '  int v = analogRead(A0);  // pot (yoksa rampa)', '  int hiz = map(v, 0, 1023, 0, 255);', '  analogWrite(9, hiz); // transistöre PWM', '  Serial.println(hiz);', '  delay(20);', '}'],
-    pins: c => ({ PD9: c.a0 != null ? c.a0 / 1023 : 0.5 - 0.5 * Math.cos(c.pt * 1.3) }),
-    serial: c => `analogWrite(9, ${Math.round(c.pins.PD9 * 255)})  → hız %${Math.round(c.pins.PD9 * 100)}` + (c.a0 == null ? '  (pot yok: otomatik rampa)' : '') },
+  { id: 'rgb', name: 'RGB Gökkuşağı', code: ['void loop() {', '  for (int h = 0; h < 360; h++) {', '    renkHesapla(h);     // tonu R, G, B\'ye çevir', '    analogWrite(D9, r);  // kırmızı', '    analogWrite(D14, g); // yeşil', '    analogWrite(D15, b); // mavi', '    delay(10);', '  }', '}'],
+    pins: c => { const [r, g, b] = hue((c.pt * 0.22) % 1); return { PD9: r, PD14: g, PD15: b }; },
+    serial: c => `R = ${Math.round(c.pins.PD9 * 255)}   G = ${Math.round(c.pins.PD14 * 255)}   B = ${Math.round(c.pins.PD15 * 255)}` },
+  { id: 'motor', name: 'Motor Hız (PWM)', code: ['void loop() {', '  int v = analogRead(A0);  // pot (yoksa rampa)', '  int hiz = map(v, 0, 4095, 0, 255);', '  analogWrite(D9, hiz); // transistöre PWM', '  Serial.println(hiz);', '  delay(20);', '}'],
+    pins: c => ({ PD9: c.a0 != null ? c.a0 / 4095 : 0.5 - 0.5 * Math.cos(c.pt * 1.3) }),
+    serial: c => `analogWrite(D9, ${Math.round(c.pins.PD9 * 255)})  → hız %${Math.round(c.pins.PD9 * 100)}` + (c.a0 == null ? '  (pot yok: otomatik rampa)' : '') },
 );
-const DESC = { off: 'Kart boş: hiçbir pin açılmıyor. PROGRAM düğmesiyle bir program seç.', on: "D13 pinini sürekli açık tutar (5V). D13'e bağlı LED ya da buzzer sürekli çalışır.",
-  blink: "D13'ü yarım saniye açar, yarım saniye kapatır ve bunu sonsuza kadar tekrarlar.", sweep: "Servo kolunu 0°'den 180°'ye yavaşça çevirir, sonra geri getirir.",
+const DESC = { off: 'Kart boş: hiçbir pin açılmıyor. PROGRAM düğmesiyle bir program seç.', on: "D13 pinini sürekli açık tutar (3,3V). D13'e bağlı LED ya da buzzer sürekli çalışır.",
+  blink: "D13'ü ve kartın kendi mavi LED'ini yarım saniye açar, yarım saniye kapatır; bunu sonsuza kadar tekrarlar.", sweep: "Servo kolunu 0°'den 180°'ye yavaşça çevirir, sonra geri getirir.",
   potservo: "Potansiyometrenin (A0) konumunu okur. Servo kolu düğmeyi takip eder.", dist: "Ultrasonik sensörle mesafeyi ölçer. Engel 20 cm'den yakınsa D13'ü açar.",
   park: "Engel yaklaştıkça D13'ü daha sık açıp kapatır: park sensörü gibi bip bip öter.", lcd: "LCD ekrana 'Merhaba Dunya!' yazar ve alt satırda saniye sayar.",
-  temp: "LM35'ten sıcaklığı okuyup LCD'ye yazar. 30°C'yi geçerse D13'ü açar (termostat).", rgb: "RGB LED'in üç rengini (D9, D10, D11) karıştırarak gökkuşağı yapar.",
+  temp: "LM35'ten sıcaklığı okuyup LCD'ye yazar. 30°C'yi geçerse D13'ü açar (termostat).", rgb: "RGB LED'in üç rengini (D9, D14, D15) karıştırarak gökkuşağı yapar.",
   motor: "D9'dan PWM ile motor hızını ayarlar: pot varsa ondan okur, yoksa yavaşça hızlanıp yavaşlar." };
 let prog = PROGRAMS[0], progStart = performance.now();
 const codeTex = canvasTex(1000, 700, () => {});
@@ -442,7 +461,7 @@ const codeScreen = new THREE.Group();
   g.add(new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.35), new THREE.MeshBasicMaterial({ map: codeTex })));
   box(0.02, 0.3, 0.02, mat(0x2a2e35), 0, -0.25, -0.03, g);
 }
-const TOK = /(\/\/.*$|"[^"]*"|\b\d+(?:\.\d+)?\b|\b(?:HIGH|LOW|OUTPUT)\b|\b(?:void|int|long|for|if)\b|#include|\b(?:digitalWrite|delay|delayMicroseconds|analogRead|analogWrite|renkHesapla|map|pulseIn|pinMode|write|println|attach|mesafeOlc|loop|setup)\b)/;
+const TOK = /(\/\/.*$|"[^"]*"|\b\d+(?:\.\d+)?\b|\b(?:HIGH|LOW|OUTPUT|LED_BUILTIN|D\d+|A\d)\b|\b(?:void|int|long|for|if)\b|#include|\b(?:digitalWrite|delay|delayMicroseconds|analogRead|analogWrite|renkHesapla|map|pulseIn|pinMode|write|println|attach|mesafeOlc|loop|setup)\b)/;
 function drawCode(serialText) {
   const g = codeTex.canvas.getContext('2d');
   g.fillStyle = '#0f1419'; g.fillRect(0, 0, 1000, 700);
@@ -743,7 +762,7 @@ function buildNets() {
   const parent = new Map();
   const find = (n) => { if (!parent.has(n)) parent.set(n, n); while (parent.get(n) !== n) { parent.set(n, parent.get(parent.get(n))); n = parent.get(n); } return n; };
   const union = (a, b) => parent.set(find(a), find(b));
-  union('PGND', 'PGND2');
+  union('PGND', 'PGND2'); union('PGND', 'PGND3'); union('P3V3', 'P3V3B');
   wires.forEach(w => union(netOf(w.a), netOf(w.b)));
   return find;
 }
@@ -756,8 +775,8 @@ function solve({ d13v = false, pins = null, pressAll = null, potOverride = null 
   const find = buildNets();
   const G = find('PGND');
   const lv = pins || { PD13: d13v ? 1 : 0 };
-  const srcs = [{ n: find('P5V'), L: 1, pin: false }];
-  for (const [k, v] of Object.entries(lv)) if (v > 0) srcs.push({ n: find(k), L: v, pin: k });
+  const srcs = [{ n: find('P5V'), L: 1, v: 5, pin: false }, { n: find('P3V3'), L: 1, v: 3.3, pin: false }];
+  for (const [k, v] of Object.entries(lv)) if (v > 0) srcs.push({ n: find(k), L: v, v: 3.3, pin: k });
   const edges = [], trans = [];
   for (const p of parts) {
     const na = find(netOf(p.a)), nb = find(netOf(p.b));
@@ -812,7 +831,7 @@ function solve({ d13v = false, pins = null, pressAll = null, potOverride = null 
       if (fR + bR === Infinity) continue;
       const viaT = (dist([s.n], e.load, false, false, true).get(e.u) == null) || (Bn.get(e.v) == null);
       const level = s.L * (viaT ? tGate : 1);
-      if (!best || level > best.level || (level === best.level && fR + bR < best.R)) best = { R: fR + bR, level, pin: s.pin, viaT };
+      if (!best || level > best.level || (level === best.level && fR + bR < best.R)) best = { R: fR + bR, level, pin: s.pin, viaT, v: s.v };
     }
     const Fany = dist(allS, e.load, false);
     const on = !short && !!best && best.level > 0;
@@ -820,20 +839,28 @@ function solve({ d13v = false, pins = null, pressAll = null, potOverride = null 
     const I = on ? 3 / Math.max(R, 1) : 0;
     const bright = on ? best.level * Math.min(1, Math.sqrt(I / 0.0136)) : 0;
     const reversed = !on && Fany.has(e.v) && B.has(e.u);
-    loads.set(e.load, { on, R, level: best?.level ?? 0, bright, withR: on && R >= 50, reversed, hasSrc: Fany.has(e.u), hasGnd: B.has(e.v), pin: best?.pin, viaT: best?.viaT });
+    loads.set(e.load, { on, R, level: best?.level ?? 0, bright, withR: on && R >= 50, reversed, hasSrc: Fany.has(e.u), hasGnd: B.has(e.v), pin: best?.pin, viaT: best?.viaT, v: best?.v ?? 5 });
   }
   return { short, leds: loads, tinfo };
 }
 
 // Modüllerin kablolaması
 function servoWiring(p) { return { gnd: same(p.legs[0], 'PGND'), vcc: same(p.legs[1], 'P5V'), sig: same(p.legs[2], 'PD9'), rev: same(p.legs[0], 'P5V') && same(p.legs[1], 'PGND') }; }
-function sonarWiring(p) { return { vcc: same(p.legs[0], 'P5V'), trig: same(p.legs[1], 'PD7'), echo: same(p.legs[2], 'PD8'), gnd: same(p.legs[3], 'PGND'), rev: same(p.legs[0], 'PGND') && same(p.legs[3], 'P5V') }; }
-function lcdWiring(p) { return { gnd: same(p.legs[0], 'PGND'), vcc: same(p.legs[1], 'P5V'), sda: same(p.legs[2], 'PA4'), scl: same(p.legs[3], 'PA5'), swapped: same(p.legs[2], 'PA5') && same(p.legs[3], 'PA4'), rev: same(p.legs[0], 'P5V') && same(p.legs[1], 'PGND') }; }
+function sonarWiring(p) { return { vcc: same(p.legs[0], 'P3V3'), trig: same(p.legs[1], 'PD0'), echo: same(p.legs[2], 'PD1'), gnd: same(p.legs[3], 'PGND'), rev: same(p.legs[0], 'PGND') && (same(p.legs[3], 'P3V3') || same(p.legs[3], 'P5V')) }; }
+function lcdWiring(p) { return { gnd: same(p.legs[0], 'PGND'), vcc: same(p.legs[1], 'P5V'), sda: same(p.legs[2], 'PSDA'), scl: same(p.legs[3], 'PSCL'), swapped: same(p.legs[2], 'PSCL') && same(p.legs[3], 'PSDA'), rev: same(p.legs[0], 'P5V') && same(p.legs[1], 'PGND') }; }
 function tempWiring(p) { return { vcc: same(p.legs[0], 'P5V'), out: same(p.legs[1], 'PA1'), gnd: same(p.legs[2], 'PGND'), rev: same(p.legs[0], 'PGND') && same(p.legs[2], 'P5V') }; }
 function readA1() {
-  if (same('PA1', 'P5V')) return 1023;
+  if (same('PA1', 'P5V') || same('PA1', 'P3V3')) return 4095;
   if (same('PA1', 'PGND')) return 0;
-  for (const p of partsT('temp')) { const w = tempWiring(p); if (w.vcc && w.out && w.gnd) return p.temp * 1023 / 500; }
+  for (const p of partsT('temp')) { const w = tempWiring(p); if (w.vcc && w.out && w.gnd) return p.temp * 10 / 3300 * 4095; }
+  return null;
+}
+// 3,3V'luk pine 5V geliyor mu? (Deneyap Kart pinleri 5V'a dayanıklı değildir)
+function overVolt() {
+  if (same('P3V3', 'P5V')) return { pin: 'P3V3', why: 'güç' };
+  for (const id of LOGIC_PINS) if (same(id, 'P5V')) return { pin: id, why: 'doğrudan' };
+  for (const p of partsT('pot')) if ((same(p.a, 'P5V') && same(p.b, 'PGND')) || (same(p.b, 'P5V') && same(p.a, 'PGND'))) { const id = LOGIC_PINS.find(x => same(x, p.w)); if (id) return { pin: id, why: 'pot' }; }
+  for (const p of partsT('sonar')) if (same(p.legs[0], 'P5V') && same(p.legs[3], 'PGND')) { const id = LOGIC_PINS.find(x => same(x, p.legs[2])); if (id) return { pin: id, why: 'sonar' }; }
   return null;
 }
 const partPos = p => parts.includes(p) ? p.group.localToWorld(new V3(p.span * P / 2, p.type === 'lcd' ? 0.06 : 0.03, 0)) : null;
@@ -854,12 +881,14 @@ function drawLcd(v, state, lines) {
   v.lcdTex.needsUpdate = true;
 }
 function readA0() {
-  if (same('PA0', 'P5V')) return 1023;
+  if (same('PA0', 'P5V') || same('PA0', 'P3V3')) return 4095;
   if (same('PA0', 'PGND')) return 0;
   for (const p of partsT('pot')) {
     if (!same(p.w, 'PA0')) continue;
-    if (same(p.a, 'P5V') && same(p.b, 'PGND')) return (1 - p.pos) * 1023;
-    if (same(p.b, 'P5V') && same(p.a, 'PGND')) return p.pos * 1023;
+    for (const [src, v] of [['P3V3', 3.3], ['P5V', 5]]) {
+      if (same(p.a, src) && same(p.b, 'PGND')) return Math.min(1, (1 - p.pos) * v / 3.3) * 4095;
+      if (same(p.b, src) && same(p.a, 'PGND')) return Math.min(1, p.pos * v / 3.3) * 4095;
+    }
   }
   return null; // boşta
 }
@@ -931,8 +960,8 @@ const HINT = {
   buz: 'Buzzer: + uzun bacak artıya. Akım geçince öter, direnç gerekmez',
   pot: 'Potansiyometre: 3 bacak, ortadaki ayarlı uç. Direnci 0–10kΩ arası değişir',
   servo: 'Servo: kahverengi = GND, kırmızı = 5V, turuncu = sinyal (D9). 3 bacak yan yana',
-  sonar: 'Ultrasonik: VCC = 5V, TRIG = D7, ECHO = D8, GND. 4 bacak yan yana',
-  lcd: 'LCD (I2C): GND, VCC = 5V, SDA = A4, SCL = A5. 4 bacak yan yana',
+  sonar: 'Ultrasonik: VCC = 3V3, TRIG = D0, ECHO = D1, GND. 4 bacak yan yana',
+  lcd: 'LCD (I2C): GND, VCC = 5V, SDA → SDA (D10), SCL → SCL (D11). 4 bacak yan yana',
   temp: 'LM35: +5V, ÇIKIŞ = A1, GND. EL ile basılı tutarsan parmağın onu ısıtır',
   rgb: 'RGB LED: bacaklar R, − (en uzun, ortak katot), G, B. Her renge ayrı 220Ω direnç!',
   motor: 'DC motor: çok akım çeker. Pine değil, transistör üzerinden bağla. Kırmızı uç +',
@@ -984,18 +1013,18 @@ function showCard(title, color, blocks, fix = null, key = null, at = null, mood 
 function hideCard() { card.visible = false; cardFix = null; if (typeof bot !== 'undefined') { bot.targets = bot.stepTargets || []; if (bot.mood === 'alert') bot.mood = 'normal'; } }
 
 const fmtR = R => R < 1 ? '0' : Math.round(R).toString();
-function burnCard(p, R, ch = null) {
-  const mA = 3 / Math.max(R, 1) * 1000;
+function burnCard(p, R, ch = null, V = 5) {
+  const mA = (V - 2) / Math.max(R, 1) * 1000, Vs = String(V).replace('.', ',');
   showCard(ch ? `RGB LED'İN ${ch.toLocaleUpperCase('tr')} RENGİ YANDI!` : 'LED YANDI!', '#b91c1c', [
     ...sec('Ne oldu?', "LED'in üzerinden çok fazla akım geçti ve içindeki yarı iletken kristal ısınıp bozuldu. Yanmış bir LED bir daha ışık vermez (gerçekte bazen 'pıt' diye ses çıkarıp kararır)."),
-    ...sec('Neden?', `LED'e giden yoldaki toplam direnç ≈ ${fmtR(R)}Ω. Akım = (5V − 2V) / ${fmtR(R)}Ω ≈ ${mA >= 1000 ? '1000+' : Math.round(mA)} mA. Bir LED en fazla ~20 mA dayanır. ` + (R < 1 ? 'Arada akımı sınırlayacak hiçbir direnç yoktu.' : 'Bu direnç akımı sınırlamaya yetmedi.')),
+    ...sec('Neden?', `LED'e giden yoldaki toplam direnç ≈ ${fmtR(R)}Ω. Akım = (${Vs}V − 2V) / ${fmtR(R)}Ω ≈ ${mA >= 1000 ? '1000+' : Math.round(mA)} mA. Bir LED en fazla ~20 mA dayanır. ` + (R < 1 ? 'Arada akımı sınırlayacak hiçbir direnç yoktu.' : 'Bu direnç akımı sınırlamaya yetmedi.')),
     ...sec('Ne yapmalısın?', "1) Yanan LED'i kaldır (aşağıdaki düğme ya da SİL aracı).  2) Yeni LED'i 220Ω dirençle SERİ bağla (RGB LED'de HER renk bacağına ayrı direnç): R = (5V − 2V) / 0,015A ≈ 200Ω → en yakın standart değer 220Ω.  3) Potansiyometre kullanıyorsan yanına mutlaka sabit 220Ω koy; düğme sıfıra gelince LED'i o korur."),
   ], { label: "YANAN LED'İ KALDIR", fn: () => removePart(p) }, null, () => partPos(p));
 }
 function motorPinCard(p) {
   showCard('MOTOR DOĞRUDAN PİNE BAĞLI!', '#b91c1c', [
     ...sec('Ne oldu?', 'DC motor, kartın bir dijital pininden doğrudan besleniyor.'),
-    ...sec('Neden tehlikeli?', "Bir kart pini en fazla 20–40 mA verebilir. Küçük bir DC motor bile çalışırken 100–250 mA, ilk kalkışta daha da fazla çeker. Pin aşırı yüklenir, mikrodenetleyici ısınır ve kalıcı olarak bozulabilir. Ayrıca motor dururken bobini ters bir gerilim darbesi üretir."),
+    ...sec('Neden tehlikeli?', "Deneyap Kart'ın bir pininden güvenle en fazla ~20 mA çekebilirsin. Küçük bir DC motor bile çalışırken 100–250 mA, ilk kalkışta daha da fazla çeker. Pin aşırı yüklenir, mikrodenetleyici ısınır ve kalıcı olarak bozulabilir. Ayrıca motor dururken bobini ters bir gerilim darbesi üretir."),
     ...sec('Ne yapmalısın?', "Motoru 5V'tan besle ve bir NPN transistörle (2N2222) aç/kapa: motor − ucu → C, E → GND, pin → 220Ω → B. Gerçek devrelerde motora ters paralel bir diyot (1N4007) da eklenir. Adım adım görmek için Ders 12'ye bak."),
   ], null, 'mpin:' + p.a, () => partPos(p));
 }
@@ -1015,10 +1044,18 @@ function baseCard(t) {
 }
 function shortCard() {
   showCard('KISA DEVRE!', '#b91c1c', [
-    ...sec('Ne oldu?', "5V doğrudan GND'ye bağlandı. Akım hiçbir parçadan geçmeden en kısa yoldan geri dönüyor."),
+    ...sec('Ne oldu?', "Güç pini (5V ya da 3V3) doğrudan GND'ye bağlandı. Akım hiçbir parçadan geçmeden en kısa yoldan geri dönüyor."),
     ...sec('Neden tehlikeli?', 'Arada direnç olmadığı için akım çok büyür (I = V / R, R ≈ 0). Gerçekte kablolar ve kart ısınır, bilgisayarın USB koruması devreye girer, voltaj regülatörü yanabilir.'),
     ...sec('Ne yapmalısın?', "Gerçek hayatta önce gücü kes (USB kablosunu çek). Sonra 5V ile GND'yi birleştiren kabloyu bul ve sil. Dikkat: aynı sütuna ya da aynı raya hem 5V hem GND takmak da kısa devredir. Butona basınca oluyorsa butonun yolunda LED ya da direnç eksik."),
   ], { label: 'SON KABLOYU GERİ AL', fn: () => { if (wires.length) removeWire(wires.at(-1)); } }, null, () => pinWorld('P5V'));
+}
+function voltCard(o) {
+  const n = PIN_NAMES[o.pin];
+  showCard('DİKKAT: PİNE 5V GELİYOR!', '#b91c1c', [
+    ...sec('Ne oldu?', o.why === 'güç' ? "Kartın 5V ve 3V3 pinleri birbirine bağlandı." : o.why === 'pot' ? `Potansiyometre 5V'tan besleniyor ve orta bacağı ${n} pinine 3,3V'tan fazlasını verebiliyor.` : o.why === 'sonar' ? `Ultrasonik sensör 5V'tan besleniyor; ECHO bacağı ${n} pinine 5V gönderir.` : `5V, kartın ${n} pinine doğrudan bağlandı.`),
+    ...sec('Neden tehlikeli?', "Deneyap Kart'ın beyni ESP32, 3,3V ile çalışır. Pinleri 5V'a dayanıklı değildir: gerçekte pin ya da kartın tamamı kalıcı olarak bozulabilir."),
+    ...sec('Ne yapmalısın?', o.why === 'güç' ? "Bu iki pini birleştiren kabloyu sil. 5V ve 3V3 ayrı güç hatlarıdır, asla birbirine bağlanmaz." : "Pinlere sinyal veren parçaları (potansiyometre, ultrasonik sensör, buton) 5V yerine 3V3 pininden besle. Servo, motor ve LCD'nin gücü 5V'tan gelebilir."),
+  ], { label: 'SON KABLOYU GERİ AL', fn: () => { if (wires.length) removeWire(wires.at(-1)); } }, 'volt:' + o.pin + o.why, () => pinWorld(o.pin));
 }
 function reversedCard(p) {
   const isBuz = p.type === 'buz';
@@ -1042,9 +1079,9 @@ function moduleCard(p) {
     ], null, 'servo:' + miss.join(), () => partPos(p));
   } else {
     const w = sonarWiring(p), miss = [];
-    if (!w.vcc) miss.push(`VCC (${lbl(p.legs[0])}) → 5V`);
-    if (!w.trig) miss.push(`TRIG (${lbl(p.legs[1])}) → D7`);
-    if (!w.echo) miss.push(`ECHO (${lbl(p.legs[2])}) → D8`);
+    if (!w.vcc) miss.push(`VCC (${lbl(p.legs[0])}) → 3V3`);
+    if (!w.trig) miss.push(`TRIG (${lbl(p.legs[1])}) → D0`);
+    if (!w.echo) miss.push(`ECHO (${lbl(p.legs[2])}) → D1`);
     if (!w.gnd) miss.push(`GND (${lbl(p.legs[3])}) → GND`);
     showCard('SENSÖR YANIT VERMİYOR', '#b45309', [
       ...sec('Ne oldu?', `Program mesafe ölçmeye çalışıyor ama sensörden yankı gelmiyor (seri monitörde 0 cm). Eksik: ${miss.join(', ')}.`),
@@ -1065,17 +1102,17 @@ function revPowerCard(p) {
     ...sec('Ne yapmalısın?', 'Bacak sırası soldan: GND, VCC, SDA, SCL. İlk iki kabloyu yer değiştir.'),
   ], null, 'revpow:' + p.a, () => partPos(p));
   showCard(p.type === 'servo' ? 'SERVO TERS BESLENDİ!' : 'SENSÖR TERS BESLENDİ!', '#b91c1c', [
-    ...sec('Ne oldu?', 'Modülün GND bacağına 5V, besleme bacağına GND bağlanmış.'),
+    ...sec('Ne oldu?', 'Modülün GND bacağına güç, besleme bacağına GND bağlanmış.'),
     ...sec('Neden tehlikeli?', 'Çoğu modülde ters besleme koruması yoktur. Gerçekte modül ısınır ve kalıcı olarak bozulabilir. Kablo renklerine ve bacak sırasına dikkat etmek bu yüzden çok önemli.'),
-    ...sec('Ne yapmalısın?', p.type === 'servo' ? 'Kahverengi = GND, kırmızı = 5V olacak şekilde iki kabloyu yer değiştir.' : "VCC bacağı 5V'a, GND bacağı GND'ye gelecek şekilde iki kabloyu yer değiştir."),
+    ...sec('Ne yapmalısın?', p.type === 'servo' ? 'Kahverengi = GND, kırmızı = 5V olacak şekilde iki kabloyu yer değiştir.' : "VCC bacağı 3V3'e, GND bacağı GND'ye gelecek şekilde iki kabloyu yer değiştir."),
   ], null, 'revpow:' + p.a, () => partPos(p));
 }
 function lcdCard(p) {
-  const w = lcdWiring(p), miss = [!w.sda && `SDA (${lbl(p.legs[2])}) → A4`, !w.scl && `SCL (${lbl(p.legs[3])}) → A5`].filter(Boolean);
+  const w = lcdWiring(p), miss = [!w.sda && `SDA (${lbl(p.legs[2])}) → SDA`, !w.scl && `SCL (${lbl(p.legs[3])}) → SCL`].filter(Boolean);
   showCard("LCD'DE SADECE KARELER VAR", '#b45309', [
     ...sec('Ne oldu?', w.swapped ? 'Ekran güç alıyor ama SDA ile SCL kabloları yer değiştirmiş.' : `Ekran güç alıyor ama kart onunla konuşamıyor. Eksik: ${miss.join(', ')}.`),
     ...sec('Neden?', "LCD güç alıp hiç komut almadığında üst satırı dolu kareler olarak gösterir. Komutlar I2C hattından gelir: SDA veri, SCL saat sinyalidir. İkisi de doğru pine bağlı olmazsa kart ekranı bulamaz."),
-    ...sec('Ne yapmalısın?', "SDA bacağını A4'e, SCL bacağını A5'e bağla. Gerçek hayatta hâlâ kare görürsen ekranın I2C adresini (0x27 ya da 0x3F) ve arkadaki mavi kontrast potunu kontrol et."),
+    ...sec('Ne yapmalısın?', "LCD'nin SDA bacağını kartın SDA (D10), SCL bacağını SCL (D11) pinine bağla. Gerçek hayatta hâlâ kare görürsen ekranın I2C adresini (0x27 ya da 0x3F) ve arkadaki mavi kontrast potunu kontrol et."),
   ], null, 'lcd:' + w.swapped + miss.join(), () => partPos(p));
 }
 function tempCard(p) {
@@ -1090,16 +1127,17 @@ function tempCard(p) {
 function diagnose() {
   const items = [];
   if (!parts.length && !wires.length) return [{ ok: null, text: "Tezgâh boş. Sıfırdan başlıyorsan EĞİTMEN panelinden 'Ders 1'i seç ya da ARAÇLAR'dan parça yerleştir." }];
-  const ALLP = { PD13: 1, PD9: 1, PD10: 1, PD11: 1 };
+  const ALLP = { PD13: 1, PD9: 1, PD14: 1, PD15: 1 };
   const s5 = solve({ d13v: false }), s13 = solve({ pins: ALLP }), sAll = solve({ pins: ALLP, pressAll: true });
-  if (s5.short || s13.short || sAll.short) items.push({ ok: false, text: 'KISA DEVRE: 5V ile GND arasında dirençsiz bir yol var' + (!s5.short && !s13.short ? ' (butona basınca oluşuyor)' : '') + '. O kabloyu bul ve sil.' });
+  if (s5.short || s13.short || sAll.short) items.push({ ok: false, text: 'KISA DEVRE: güç (5V/3V3) ile GND arasında dirençsiz bir yol var' + (!s5.short && !s13.short ? ' (butona basınca oluşuyor)' : '') + '. O kabloyu bul ve sil.' });
+  const ov = overVolt(); if (ov) items.push({ ok: false, text: ov.why === 'güç' ? '5V ve 3V3 pinleri birbirine bağlı! O kabloyu sil.' : `${PIN_NAMES[ov.pin]} pinine 5V geliyor: Deneyap Kart pinleri en fazla 3,3V kaldırır. ` + (ov.why === 'doğrudan' ? 'O kabloyu sil.' : "Parçayı 5V yerine 3V3'ten besle.") });
   const drives = !!(prog.d13 || prog.pins);
   for (const p of parts.filter(q => TYPES[q.type].pol)) {
     const nm = `${partName(p)} (${lbl(p.a)})`;
     if (p.burnt) { items.push({ ok: false, text: `${nm} yanmış. SİL ile kaldır; yenisini 220Ω dirençle tak.` }); continue; }
     const a = s5.leds.get(p), b = s13.leds.get(p), c = sAll.leds.get(p);
-    if (a?.on) items.push({ ok: p.type === 'buz' || a.withR, text: `${nm} 5V ile çalışıyor` + (p.type !== 'buz' && !a.withR ? ' ama DİRENCİ YOK, yanacak!' : '.') });
-    else if (b?.on) items.push({ ok: drives, text: `${nm} bir çıkış pinine (D9/D10/D11/D13) bağlı. ` + (drives ? `'${prog.name}' programı pinleri sürüyor.` : "Çalışması için PROGRAM'dan bir kod seç (ör. 'D13 Açık', 'Yanıp Sön').") });
+    if (a?.on) items.push({ ok: p.type === 'buz' || a.withR, text: `${nm} doğrudan güçten çalışıyor` + (p.type !== 'buz' && !a.withR ? ' ama DİRENCİ YOK, yanacak!' : '.') });
+    else if (b?.on) items.push({ ok: drives, text: `${nm} bir çıkış pinine (D9/D14/D15/D13) bağlı. ` + (drives ? `'${prog.name}' programı pinleri sürüyor.` : "Çalışması için PROGRAM'dan bir kod seç (ör. 'D13 Açık', 'Yanıp Sön').") });
     else if (c?.on) items.push({ ok: true, text: `${nm} bir butona bağlı: EL aracıyla butona basılı tut.` });
     else if (b?.reversed || c?.reversed) items.push({ ok: false, text: `${nm} TERS takılmış: ÇEVİR aracıyla dokun (uzun bacak artıya).` });
     else if (!c?.hasSrc) items.push({ ok: false, text: `${nm}: + bacağına (${lbl(anode(p))}) güç gelmiyor. Bu sütunu direnç ya da kabloyla 5V/D13'e bağla.` });
@@ -1115,7 +1153,7 @@ function diagnose() {
   for (const p of partsT('sonar')) {
     const w = sonarWiring(p), miss = [];
     if (w.rev) { items.push({ ok: false, text: 'Sensör TERS beslenmiş (VCC ↔ GND). Gerçekte yanabilir, kabloları düzelt!' }); continue; }
-    if (!w.vcc) miss.push('VCC → 5V'); if (!w.trig) miss.push('TRIG → D7'); if (!w.echo) miss.push('ECHO → D8'); if (!w.gnd) miss.push('GND → GND');
+    if (!w.vcc) miss.push('VCC → 3V3'); if (!w.trig) miss.push('TRIG → D0'); if (!w.echo) miss.push('ECHO → D1'); if (!w.gnd) miss.push('GND → GND');
     if (miss.length) items.push({ ok: false, text: `Ultrasonik sensör eksik bağlantı: ${miss.join(', ')}.` });
     else items.push({ ok: !!prog.sonar, text: prog.sonar ? "Sensör ölçüyor: seri monitörü izle, ENGEL'i sürükle." : "Sensör doğru bağlı. PROGRAM'dan 'Mesafe Ölçer' ya da 'Park Sensörü' seç." });
   }
@@ -1126,7 +1164,7 @@ function diagnose() {
       else if (c?.on && !c.withR) items.push({ ok: false, text: `${nm}: DİRENÇ YOK, yanacak! Bu bacakla pin arasına 220Ω koy.` });
       else if (c?.on) items.push({ ok: true, text: `${nm} bağlı.` + (c.pin && !drives ? ' Çalışması için bir program seç (ör. RGB Gökkuşağı).' : '') });
       else if (c?.reversed || !c?.hasGnd) items.push({ ok: false, text: `RGB: ortak − bacak (en uzun, ${lbl(p.legs[1])}) GND'ye bağlı olmalı.` });
-      else items.push({ ok: false, text: `${nm}: bu renge güç gelmiyor. Bacağı 220Ω üzerinden bir pine (D9/D10/D11) bağla.` });
+      else items.push({ ok: false, text: `${nm}: bu renge güç gelmiyor. Bacağı 220Ω üzerinden bir pine (D9/D14/D15) bağla.` });
     });
   }
   for (const p of partsT('motor')) {
@@ -1148,8 +1186,8 @@ function diagnose() {
     const w = lcdWiring(p), miss = [];
     if (w.rev) { items.push({ ok: false, text: 'LCD TERS beslenmiş (GND ↔ VCC). Kabloları yer değiştir!' }); continue; }
     if (!w.gnd) miss.push('GND → GND'); if (!w.vcc) miss.push('VCC → 5V');
-    if (w.swapped) items.push({ ok: false, text: 'LCD: SDA ile SCL yer değiştirmiş. SDA → A4, SCL → A5 olmalı.' });
-    else { if (!w.sda) miss.push('SDA → A4'); if (!w.scl) miss.push('SCL → A5'); }
+    if (w.swapped) items.push({ ok: false, text: 'LCD: SDA ile SCL yer değiştirmiş. SDA → SDA, SCL → SCL olmalı.' });
+    else { if (!w.sda) miss.push('SDA → SDA'); if (!w.scl) miss.push('SCL → SCL'); }
     if (miss.length) items.push({ ok: false, text: `LCD eksik bağlantı: ${miss.join(', ')}.` });
     else if (!w.swapped) items.push({ ok: !!prog.lcd, text: prog.lcd ? `LCD çalışıyor: '${prog.name}' ekrana yazıyor.` : "LCD doğru bağlı ama bu program ekranı kullanmıyor: 'LCD Merhaba', 'Termometre' ya da 'Mesafe Ölçer' seç." });
   }
@@ -1160,7 +1198,7 @@ function diagnose() {
     if (miss.length) items.push({ ok: false, text: `Sıcaklık sensörü eksik bağlantı: ${miss.join(', ')}.` });
     else items.push({ ok: prog.id === 'temp', text: prog.id === 'temp' ? `Sensör ölçüyor: ${p.temp.toFixed(1)} °C.` : "Sıcaklık sensörü doğru bağlı. PROGRAM'dan 'Termometre' seç." });
   }
-  if (prog.id === 'potservo' && readA0() == null) items.push({ ok: false, text: "A0 boşta: potun uçlarını 5V ve GND'ye, orta bacağı A0'a bağla." });
+  if (prog.id === 'potservo' && readA0() == null) items.push({ ok: false, text: "A0 boşta: potun uçlarını 3V3 ve GND'ye, orta bacağı A0'a bağla." });
   if (!items.length) items.push({ ok: null, text: 'Tezgâhta henüz çalışan bir devre yok. LED, buzzer, servo ya da sensör ekleyip bağla.' });
   return items;
 }
@@ -1261,10 +1299,10 @@ let sesBtnRef = null;
 function updateSesBtn() { if (!sesBtnRef) return; sesBtnRef.setText(!sesSet && (!hasTTS || (voicesLoaded && !trVoice)) ? 'SES: TÜRKÇE YOK' : ttsOn ? 'SES: AÇIK' : 'SES: KAPALI'); }
 function toggleTTS() { ttsOn = !ttsOn; try { localStorage.setItem('atolye-ses', ttsOn ? '1' : '0'); } catch (e) {} if (!ttsOn) { if (hasTTS) speechSynthesis.cancel(); sesStop(); } updateSesBtn(); if (ttsOn) repeatInstruction(); }
 if (hasTTS) { pickVoice(); speechSynthesis.addEventListener?.('voiceschanged', pickVoice); }
-const SAY = [[/\n/g, '. '], [/#include/g, 'inklud'], [/\bdigitalWrite\b/g, 'dicital rayt'], [/\banalogWrite\b/g, 'analog rayt'], [/\banalogRead\b/g, 'analog rid'], [/\bpinMode\b/g, 'pin mod'], [/\bdelay\b/g, 'dilay'], [/\bsetup\b/g, 'setap'], [/\bloop\b/g, 'luup'], [/\bHIGH\b/g, 'hay'], [/\bLOW\b/g, 'lov'], [/\bOUTPUT\b/g, 'autput'], [/Serial\.println/g, 'seriyal print layn'], [/\bservo\.write\b/g, 'servo rayt'], [/\bservo\.attach\b/g, 'servo ataç'], [/\bfor\b(?= \()/g, 'for'], [/[(){};]/g, ' '], [/[→↔]/g, ', '], [/×/g, ' çarpı '], [/kΩ/g, ' kiloohm'], [/Ω/g, ' ohm'], [/°C/g, ' derece'], [/~/g, ''], [/≈/g, ' yaklaşık '], [/[−–]/g, ' eksi '], [/\+/g, ' artı '],
+const SAY = [[/\n/g, '. '], [/#include/g, 'inklud'], [/ESP32Servo\.h/g, 'e es pe otuz iki servo'], [/\bESP32\b/g, 'e es pe otuz iki'], [/\b3V3\b/g, 'üç volt üç'], [/\bLED_BUILTIN\b/g, 'led bilt in'], [/\bVBAT\b/g, 've bat'], [/\bdigitalWrite\b/g, 'dicital rayt'], [/\banalogWrite\b/g, 'analog rayt'], [/\banalogRead\b/g, 'analog rid'], [/\bpinMode\b/g, 'pin mod'], [/\bdelay\b/g, 'dilay'], [/\bsetup\b/g, 'setap'], [/\bloop\b/g, 'luup'], [/\bHIGH\b/g, 'hay'], [/\bLOW\b/g, 'lov'], [/\bOUTPUT\b/g, 'autput'], [/Serial\.println/g, 'seriyal print layn'], [/\bservo\.write\b/g, 'servo rayt'], [/\bservo\.attach\b/g, 'servo ataç'], [/\bfor\b(?= \()/g, 'for'], [/[(){};]/g, ' '], [/[→↔]/g, ', '], [/×/g, ' çarpı '], [/kΩ/g, ' kiloohm'], [/Ω/g, ' ohm'], [/°C/g, ' derece'], [/~/g, ''], [/≈/g, ' yaklaşık '], [/([0-9Ω%])–(\d)/g, '$1 ile $2'], [/\b([a-j])–([a-j])(?![\wçğıöşü])/g, '$1 ile $2'], [/([a-zçğıöşü])–([a-zçğıöşü])/g, '$1 $2'], [/[−–]/g, ' eksi '], [/\+/g, ' artı '],
   [/\b(\d+)\s?V\b/g, '$1 volt'], [/\bmA\b/g, 'miliamper'], [/\bmV\b/g, 'milivolt'], [/µs/g, 'mikrosaniye'], [/\bkHz\b/g, 'kilohertz'],
   [/\bGND\b/g, 'ge en de'], [/\bVCC\b/g, 've se se'], [/\bSDA\b/g, 'es de a'], [/\bSCL\b/g, 'es se le'], [/\bLCD\b/g, 'le se de'], [/\bLED('?)/g, 'led$1'], [/\bPWM\b/g, 'pe ve me'], [/\bI2C\b/g, 'i kare se'],
-  [/\bRGB\b/g, 'ar ge be'], [/\bDC\b/g, 'de se'], [/\bNPN\b/g, 'en pe en'], [/\bTRIG\b/g, 'trig'], [/\bECHO\b/g, 'eko'], [/\bUSB\b/g, 'u es be'], [/\bLM35\b/g, 'le me otuz beş'], [/\bHC-SR04\b/g, 'ha se es er sıfır dört'],
+  [/\bRGB\b/g, 'ar ge be'], [/\bDC\b/g, 'de se'], [/\bNPN\b/g, 'en pe en'], [/\bTRIG\b/g, 'trig'], [/\bECHO\b/g, 'eko'], [/\bUSB\b/g, 'u es be'], [/\bLM35\b/g, 'le me otuz beş'], [/\bHC-SR04P\b/g, 'ha se es er sıfır dört pe'], [/\bHC-SR04\b/g, 'ha se es er sıfır dört'],
   [/\b([a-j])(\d{1,2})\b/g, '$1 $2'], [/\bD(\d+)\b/g, 'de $1'], [/\bA(\d)\b/g, 'a $1'], [/\b([A-ZÇĞİÖŞÜ]{3,})\b/g, m => m.toLocaleLowerCase('tr')], [/['’]/g, ''], [/\s+/g, ' '], [/\s+([,.!?])/g, '$1'], [/([,.])\1+/g, '$1']];
 const forSpeech = t => SAY.reduce((s, [a, b]) => s.replace(a, b), String(t)).trim();
 // Hazır ses dosyaları (Quest tarayıcısında Türkçe ses motoru yok): ../ses/<hash>.m4a
@@ -1394,25 +1432,25 @@ function openLink(url) {
 let appMode = null; try { appMode = localStorage.getItem('atolye-mod'); } catch (e) {}
 if (appMode !== 'elek' && appMode !== 'kod') appMode = null;
 const COND = {
-  a0hi: { tr: 'A0 > 512', code: 'analogRead(A0) > 512', f: c => (c.a0 ?? Math.random() * 1023) > 512 },
-  a0lo: { tr: 'A0 < 512', code: 'analogRead(A0) < 512', f: c => (c.a0 ?? Math.random() * 1023) < 512 },
+  a0hi: { tr: 'A0 > 2048', code: 'analogRead(A0) > 2048', f: c => (c.a0 ?? Math.random() * 4095) > 2048 },
+  a0lo: { tr: 'A0 < 2048', code: 'analogRead(A0) < 2048', f: c => (c.a0 ?? Math.random() * 4095) < 2048 },
   near: { tr: 'mesafe < 20 cm', code: 'mesafeOlc() < 20', f: c => (c.dist ?? 0) < 20 },
-  hot: { tr: 'sıcaklık > 30°C', code: 'sicaklikOku() > 30', f: c => (c.tempC ?? Math.random() * 500) > 30 },
+  hot: { tr: 'sıcaklık > 30°C', code: 'sicaklikOku() > 30', f: c => (c.tempC ?? Math.random() * 330) > 30 },
 };
 const WHAT = {
   'Merhaba!': { tr: '"Merhaba!"', code: '"Merhaba!"', v: () => 'Merhaba!' },
   mesafe: { tr: 'mesafe', code: 'mesafeOlc()', v: c => `Mesafe: ${c.dist ?? 0} cm` },
-  sicaklik: { tr: 'sıcaklık', code: 'sicaklikOku()', v: c => `Sicaklik: ${(c.tempC ?? Math.random() * 500).toFixed(1)} C` },
-  A0: { tr: 'A0 değeri', code: 'analogRead(A0)', v: c => `A0 = ${Math.round(c.a0 ?? Math.random() * 1023)}` },
+  sicaklik: { tr: 'sıcaklık', code: 'sicaklikOku()', v: c => `Sicaklik: ${(c.tempC ?? Math.random() * 330).toFixed(1)} C` },
+  A0: { tr: 'A0 değeri', code: 'analogRead(A0)', v: c => `A0 = ${Math.round(c.a0 ?? Math.random() * 4095)}` },
 };
 const BDEF = {
-  dw: { label: 'PİN YAZ (dijital)', color: '#2563eb', params: [['PİN', [13, 9, 10, 11]], ['DEĞER', ['HIGH', 'LOW']]],
-    tr: v => `Pin ${v[0]} → ${v[1]}  ${v[1] === 'HIGH' ? '(aç)' : '(kapat)'}`, code: v => `digitalWrite(${v[0]}, ${v[1]});` },
+  dw: { label: 'PİN YAZ (dijital)', color: '#2563eb', params: [['PİN', [13, 9, 14, 15]], ['DEĞER', ['HIGH', 'LOW']]],
+    tr: v => `Pin D${v[0]} → ${v[1]}  ${v[1] === 'HIGH' ? '(aç)' : '(kapat)'}`, code: v => `digitalWrite(D${v[0]}, ${v[1]});` },
   wait: { label: 'BEKLE (delay)', color: '#d97706', params: [['SÜRE', [500, 1000, 100, 200, 250, 2000]]], tr: v => `Bekle ${v[0]} ms`, code: v => `delay(${v[0]});` },
-  aw: { label: 'PWM YAZ (analog)', color: '#7c3aed', params: [['PİN', [9, 10, 11]], ['DEĞER', [255, 128, 64, 0, 'A0']]],
-    tr: v => `PWM pin ${v[0]} = ${v[1] === 'A0' ? "A0'dan" : v[1]}`, code: v => v[1] === 'A0' ? `analogWrite(${v[0]}, analogRead(A0) / 4);` : `analogWrite(${v[0]}, ${v[1]});` },
+  aw: { label: 'PWM YAZ (analog)', color: '#7c3aed', params: [['PİN', [9, 14, 15]], ['DEĞER', [255, 128, 64, 0, 'A0']]],
+    tr: v => `PWM pin D${v[0]} = ${v[1] === 'A0' ? "A0'dan" : v[1]}`, code: v => v[1] === 'A0' ? `analogWrite(D${v[0]}, analogRead(A0) / 16);` : `analogWrite(D${v[0]}, ${v[1]});` },
   servo: { label: 'SERVO AÇI', color: '#0891b2', params: [['AÇI', [90, 0, 45, 135, 180, 'A0']]],
-    tr: v => `Servo açısı = ${v[0] === 'A0' ? "A0'dan" : v[0] + '°'}`, code: v => v[0] === 'A0' ? 'servo.write(map(analogRead(A0), 0, 1023, 0, 180));' : `servo.write(${v[0]});` },
+    tr: v => `Servo açısı = ${v[0] === 'A0' ? "A0'dan" : v[0] + '°'}`, code: v => v[0] === 'A0' ? 'servo.write(map(analogRead(A0), 0, 4095, 0, 180));' : `servo.write(${v[0]});` },
   rep: { label: 'TEKRARLA', color: '#16a34a', open: true, params: [['KEZ', [3, 2, 5, 10]]], tr: v => `Tekrarla ${v[0]} kez`, code: (v, d) => { const i = 'ijk'[d] || 'n'; return `for (int ${i} = 0; ${i} < ${v[0]}; ${i}++) {`; } },
   if: { label: 'EĞER', color: '#db2777', open: true, params: [['KOŞUL', Object.keys(COND)]], tr: v => `Eğer ${COND[v[0]].tr} ise`, code: v => `if (${COND[v[0]].code}) {` },
   else: { color: '#db2777', params: [], tr: () => 'değilse', code: () => '} else {' },
@@ -1449,25 +1487,25 @@ function kbGen(list) {
   }
   const L = [], of = []; // of[satır] = blok indeksi
   const add = (s, bi = -1) => { L.push(s); of.push(bi); };
-  if (u.servo) add('#include <Servo.h>');
+  if (u.servo) add('#include <ESP32Servo.h>');
   if (u.lcd) add('#include <LiquidCrystal_I2C.h>');
   if (u.servo) add('Servo servo;');
   if (u.lcd) add('LiquidCrystal_I2C lcd(0x27, 16, 2);');
   if (L.length) add('');
   add('void setup() {');
-  [...u.pins].sort((a, b) => b - a).forEach(p => add(`  pinMode(${p}, OUTPUT);`));
-  if (u.servo) add('  servo.attach(9);');
+  [...u.pins].sort((a, b) => b - a).forEach(p => add(`  pinMode(D${p}, OUTPUT);`));
+  if (u.servo) add('  servo.attach(D9);');
   if (u.lcd) add('  lcd.init(); lcd.backlight();');
-  if (u.ser) add('  Serial.begin(9600);');
-  if (u.dist) add('  pinMode(7, OUTPUT); pinMode(8, INPUT);');
+  if (u.ser) add('  Serial.begin(115200);');
+  if (u.dist) add('  pinMode(D0, OUTPUT); pinMode(D1, INPUT);');
   add('}');
   add('void loop() {');
   const lineOf = [];
   list.forEach((b, i) => { lineOf[i] = L.length; add('  '.repeat(info[i].d + 1) + BDEF[b.k].code(b.v, info[i].d), i); });
   if (!list.length) add('  // blok ekle: soldaki BLOKLAR');
   add('}');
-  if (u.dist) { add(''); add('long mesafeOlc() { // TRIG = 7, ECHO = 8'); add('  digitalWrite(7, HIGH); delayMicroseconds(10);'); add('  digitalWrite(7, LOW);'); add('  return pulseIn(8, HIGH) * 0.034 / 2;'); add('}'); }
-  if (u.temp) { add(''); add('float sicaklikOku() { // LM35 → A1'); add('  return analogRead(A1) * 500.0 / 1023;'); add('}'); }
+  if (u.dist) { add(''); add('long mesafeOlc() { // TRIG = D0, ECHO = D1'); add('  digitalWrite(D0, HIGH); delayMicroseconds(10);'); add('  digitalWrite(D0, LOW);'); add('  return pulseIn(D1, HIGH) * 0.034 / 2;'); add('}'); }
+  if (u.temp) { add(''); add('float sicaklikOku() { // LM35 → A1'); add('  return analogRead(A1) * 330.0 / 4095;'); add('}'); }
   return { lines: L, of, lineOf, u };
 }
 
@@ -1476,7 +1514,7 @@ const vm = { pc: 0, wait: 0, cnt: {}, pins: {}, servo: null, lcd: ['', ''], log:
 const BP = { id: 'blok', name: 'Blok Kodum', code: ['void loop() { }'], blocks: true,
   serial: () => vm.log.at(-1) || 'Program çalışıyor…',
   step: (c, dt) => vmStep(c, dt) };
-function vmReset() { Object.assign(vm, { pc: 0, wait: 0, cnt: {}, pins: { PD13: 0, PD9: 0, PD10: 0, PD11: 0 }, servo: null, lcd: ['', ''], log: [], cur: -1, info: kbLink(kb.up) }); }
+function vmReset() { Object.assign(vm, { pc: 0, wait: 0, cnt: {}, pins: { PD13: 0, PD9: 0, PD14: 0, PD15: 0 }, servo: null, lcd: ['', ''], log: [], cur: -1, info: kbLink(kb.up) }); }
 function vmStep(c, dt) {
   const P = kb.up; if (!P.length) return;
   vm.wait -= dt * 1000; if (vm.wait > 0) return;
@@ -1486,8 +1524,8 @@ function vmStep(c, dt) {
     const b = P[vm.pc], inf = vm.info[vm.pc]; vm.cur = vm.pc;
     switch (b.k) {
       case 'dw': vm.pins['PD' + b.v[0]] = b.v[1] === 'HIGH' ? 1 : 0; vm.pc++; break;
-      case 'aw': vm.pins['PD' + b.v[0]] = b.v[1] === 'A0' ? (c.a0 ?? Math.random() * 1023) / 1023 : b.v[1] / 255; vm.pc++; break;
-      case 'servo': vm.servo = b.v[0] === 'A0' ? (c.a0 ?? Math.random() * 1023) / 1023 * 180 : b.v[0]; vm.pc++; break;
+      case 'aw': vm.pins['PD' + b.v[0]] = b.v[1] === 'A0' ? (c.a0 ?? Math.random() * 4095) / 4095 : b.v[1] / 255; vm.pc++; break;
+      case 'servo': vm.servo = b.v[0] === 'A0' ? (c.a0 ?? Math.random() * 4095) / 4095 * 180 : b.v[0]; vm.pc++; break;
       case 'wait': vm.wait += b.v[0]; vm.pc++; if (vm.wait > 0) return; break;
       case 'rep': vm.cnt[vm.pc] = b.v[0]; vm.pc++; break;
       case 'if': vm.pc = COND[b.v[0]].f(c) ? vm.pc + 1 : (inf.els ?? inf.end ?? P.length - 1) + 1; break;
@@ -1506,7 +1544,7 @@ function kbUpload(quiet = false) {
   const gen = kbGen(kb.up), u = gen.u;
   BP.code = gen.lines; BP.gen = gen;
   BP.d13 = u.pins.has(13) ? () => vm.pins.PD13 > 0.5 : undefined;
-  const pw = [9, 10, 11].filter(p => u.pins.has(p));
+  const pw = [9, 14, 15].filter(p => u.pins.has(p));
   BP.pins = pw.length ? () => Object.fromEntries(pw.map(p => ['PD' + p, vm.pins['PD' + p] || 0])) : undefined;
   BP.servo = u.servo ? () => vm.servo ?? 90 : undefined;
   BP.sonar = u.dist;
@@ -1581,9 +1619,9 @@ const kbTool = [['▲ YUKARI', () => kbMove(-1)], ['▼ AŞAĞI', () => kbMove(1
 });
 function kbChips() {
   const b = kb.prog[kb.sel], ps = b ? BDEF[b.k].params : [];
-  kbChipBtns.forEach((c, pi) => { c.visible = !!ps[pi]; if (ps[pi]) { const v = b.v[pi]; c.setText(`${ps[pi][0]}: ${b.k === 'if' ? COND[v].tr : b.k === 'wait' ? v + ' ms' : (b.k === 'lcd' || b.k === 'ser') && WHAT[v] ? WHAT[v].tr : v === 'A0' ? "A0'dan" : v}  ▸`); } });
+  kbChipBtns.forEach((c, pi) => { c.visible = !!ps[pi]; if (ps[pi]) { const v = b.v[pi]; c.setText(`${ps[pi][0]}: ${b.k === 'if' ? COND[v].tr : b.k === 'wait' ? v + ' ms' : (b.k === 'dw' || b.k === 'aw') && pi === 0 ? 'D' + v : (b.k === 'lcd' || b.k === 'ser') && WHAT[v] ? WHAT[v].tr : v === 'A0' ? "A0'dan" : v}  ▸`); } });
 }
-const CTOK = /(\/\/.*$|"[^"]*"|\b\d+(?:\.\d+)?\b|\b(?:HIGH|LOW|OUTPUT|INPUT)\b|\b(?:void|int|long|float|for|if|else|return)\b|#include|\b(?:digitalWrite|delay|delayMicroseconds|analogRead|analogWrite|map|pulseIn|pinMode|write|print|println|attach|begin|init|backlight|setCursor|mesafeOlc|sicaklikOku|renkHesapla|loop|setup)\b)/;
+const CTOK = /(\/\/.*$|"[^"]*"|\b\d+(?:\.\d+)?\b|\b(?:HIGH|LOW|OUTPUT|INPUT|LED_BUILTIN|D\d+|A\d)\b|\b(?:void|int|long|float|for|if|else|return)\b|#include|\b(?:digitalWrite|delay|delayMicroseconds|analogRead|analogWrite|map|pulseIn|pinMode|write|print|println|attach|begin|init|backlight|setCursor|mesafeOlc|sicaklikOku|renkHesapla|loop|setup)\b)/;
 function codeLine(g, l, x, y) {
   for (const tok of l.split(CTOK)) {
     if (!tok) continue;
@@ -1638,7 +1676,7 @@ function kbDraw() {
   const X = 1410, cw = W - X - 30;
   g.fillStyle = '#0f1419'; rr(g, X, 30, cw, 790, 20); g.fill();
   g.fillStyle = '#1b2430'; rr(g, X, 30, cw, 62, 20); g.fill();
-  g.fillStyle = '#5eead4'; g.font = 'bold 32px system-ui'; g.fillText(running || prog.id === 'off' ? 'ARDUINO KODU · blok_kodum.ino' : `HAZIR PROGRAM · ${prog.id}.ino`, X + 24, 72);
+  g.fillStyle = '#5eead4'; g.font = 'bold 32px system-ui'; g.fillText(running || prog.id === 'off' ? 'DENEYAP KART KODU · blok_kodum.ino' : `HAZIR PROGRAM · ${prog.id}.ino`, X + 24, 72);
   const gen = running ? BP.gen : prog.id === 'off' || !prog.code ? kbGen(kb.prog) : { lines: prog.code, of: [], lineOf: [] };
   const live = running && !kb.mod ? gen : running ? kbGen(kb.prog) : gen;
   const lh = 38, maxL = Math.floor((800 - 120) / lh);
@@ -1671,7 +1709,7 @@ const modeTex = canvasTex(1800, 1000, (g, W, H) => {
   g.textAlign = 'center'; g.fillStyle = '#5eead4'; g.font = 'bold 76px system-ui'; g.fillText('Nasıl çalışmak istersin?', W / 2, 115);
   g.fillStyle = '#94a3b8'; g.font = '34px system-ui'; g.fillText('Modu istediğin zaman eğitmen panelinin üstündeki MOD düğmesiyle değiştirebilirsin.', W / 2, 172);
   [[450, '#0e7490', 'Kodsuz', ['Devre kurmayı öğren', 'Hazır programlarla çalıştır', 'Program ne yapıyor, düz Türkçe', '12 elektronik dersi']],
-   [1350, '#7c3aed', 'Kod blokları + gerçek Arduino kodu', ['Kendi programını bloklarla yaz', 'Her blok bir kod satırına dönüşür', 'Çalışan satırı canlı izle', '8 kodlama dersi']]].forEach(([x, c, sub, items]) => {
+   [1350, '#7c3aed', 'Kod blokları + gerçek Deneyap Kart kodu', ['Kendi programını bloklarla yaz', 'Her blok bir kod satırına dönüşür', 'Çalışan satırı canlı izle', '8 kodlama dersi']]].forEach(([x, c, sub, items]) => {
     g.fillStyle = 'rgba(255,255,255,.05)'; rr(g, x - 400, 230, 800, 720, 36); g.fill();
     g.fillStyle = c; g.font = 'bold 36px system-ui'; g.fillText(sub, x, 470);
     g.fillStyle = '#e2e8f0'; g.font = '36px system-ui'; items.forEach((t, i) => g.fillText('✓ ' + t, x, 560 + i * 80));
@@ -1731,8 +1769,9 @@ const LESSONS = [
       { t: 'Breadboard nedir?', d: 'Breadboard, lehim yapmadan devre kurmanı sağlar. Parlayan 5 deliğe bak: a–e satırlarında AYNI SÜTUNDAKİ delikler içeride metal bir şeritle birbirine bağlıdır.', why: "Yani bir parçanın bacağını a4'e, kabloyu b4'e takarsan ikisi aynı noktaya bağlanmış olur. Ama sütunlar birbirinden ayrıdır: a4 ile a5 bağlı DEĞİLDİR.", hl: colHL(3, [0, 1, 2, 3, 4]), next: true },
       { t: 'Orta kanal', d: 'Alt yarıdaki f–j satırları da sütun sütun kendi içinde bağlıdır. Ortadaki boşluk (kanal) üst ve alt yarıyı birbirinden ayırır.', why: 'Kanal, çiplerin iki sıra bacağını kısa devre yapmadan takabilmek için vardır. Yani a4 ile f4 bağlı DEĞİLDİR.', hl: colHL(3, [5, 6, 7, 8, 9]), next: true },
       { t: 'Güç rayları', d: 'En üst ve en alttaki kırmızı (+) ve mavi (−) çizgili satırlar boydan boya bağlıdır. Bunlara güç rayı denir.', why: "5V'u + rayına, GND'yi − rayına bir kez bağlarsın; sonra her parçaya kısa kablolarla güç dağıtırsın. Büyük devrelerde işini çok kolaylaştırır.", hl: [0, 6, 12, 18, 24, 29].flatMap(c => [`t+:${c}`, `t-:${c}`]), next: true },
-      { t: 'Geliştirme kartı', d: "Soldaki kart devrenin beynidir. 5V = artı uç, GND = eksi uç (toprak). D7, D8, D9, D13 dijital pinlerdir; A0 ve A1 analog giriştir; A4 ve A5 aynı zamanda I2C (SDA/SCL) haberleşme hattıdır. Karta yüklenen kodu PROGRAM düğmesiyle seçersin.", why: "Elektrik bir döngüde akar: 5V'tan çıkar, parçalardan geçer ve GND'ye döner. Döngü bir yerden koparsa (açık devre) hiçbir şey çalışmaz.", hl: PINS.map(p => p[0]), next: true },
-      { t: 'Üç altın kural', d: "1) Devre kapalı bir döngü olmalı.\n2) LED'e mutlaka seri direnç tak.\n3) 5V'u ASLA doğrudan GND'ye bağlama (kısa devre).", why: 'Hata yaparsan korkma, öğrenmenin en iyi yolu bu! Eğitmen ne olduğunu, nedenini ve nasıl düzelteceğini anlatacak. İstediğin an KONTROL ET düğmesiyle devreni taratabilirsin.', next: true },
+      { t: 'Deneyap Kart', d: "Soldaki kırmızı kart devrenin beyni: Deneyap Kart. 5V ve 3V3 artı uçlar, GND eksi uçtur (toprak). D ile başlayanlar dijital, A ile başlayanlar analog pinlerdir. SDA ve SCL, I2C haberleşme hattıdır. Karta yüklenen kodu PROGRAM düğmesiyle seçersin.", why: "Deneyap Kart, Türkiye'de geliştirilen ve Deneyap atölyelerinde kullanılan bir karttır. Beyni ESP32'dir: Wi-Fi ve Bluetooth'u vardır ve 3,3V ile çalışır. Elektrik bir döngüde akar: güç pininden çıkar, parçalardan geçer ve GND'ye döner.", hl: USED_PINS, next: true },
+      { t: '5V mu, 3,3V mu?', d: "Altın kural: motor, servo ve ekran gücünü 5V'tan alabilir. Ama kartın D ve A pinlerine en fazla 3,3V verebilirsin! Pine sinyal gönderen parçaları 3V3 pininden besle.", why: "ESP32'nin pinleri 5V'a dayanıklı değildir. Yanlışlıkla 5V verirsen gerçek kart bozulabilir. Burada denersen eğitmen seni hemen uyarır.", hl: ['P5V', 'P3V3', 'P3V3B'], next: true },
+      { t: 'Üç altın kural', d: "1) Devre kapalı bir döngü olmalı.\n2) LED'e mutlaka seri direnç tak.\n3) 5V'u ya da 3V3'ü ASLA doğrudan GND'ye bağlama (kısa devre).", why: 'Hata yaparsan korkma, öğrenmenin en iyi yolu bu! Eğitmen ne olduğunu, nedenini ve nasıl düzelteceğini anlatacak. İstediğin an KONTROL ET düğmesiyle devreni taratabilirsin.', next: true },
     ] },
   { name: "İlk LED'in", learned: ['Kabloyla 5V ve GND taşımak', 'Seri bağlantı: direnç + LED', "LED'in yönü: uzun bacak +", 'Ohm yasası: I = V / R'],
     steps: [
@@ -1751,13 +1790,13 @@ const LESSONS = [
       { t: 'Bas ve gör', d: 'EL aracını seç (1) ve butona basılı tut. Bilgisayarda fareyle basılı tut.', why: 'Basınca içindeki metal köprü iki bacağı birleştirir, devre kapanır ve LED yanar. Bırakınca devre yine açılır.', check: () => seen.pressLit, auto: () => { const b = partsT('btn')[0]; if (b) pressFor(b); } },
       { t: 'Anahtar mantığı', d: 'Buton, evdeki ışık anahtarı gibi bir anahtardır: devreyi açar ya da kapatır.', why: "Kodla da buton okunabilir (digitalRead). Gerçek devrelerde butonun okunduğu pine bir 'pull-down' direnci eklenir; böylece pin boşta kalıp rastgele değer okumaz.", next: true },
     ] },
-  { name: 'Kodla kontrol: Blink', learned: ['Dijital çıkış: HIGH = 5V, LOW = 0V', 'digitalWrite ve delay komutları', 'loop() sürekli tekrar eder'],
+  { name: 'Kodla kontrol: Blink', learned: ['Dijital çıkış: HIGH = 3,3V, LOW = 0V', 'digitalWrite ve delay komutları', 'loop() sürekli tekrar eder'],
     prefill: () => { placePart('res', '2', 3); placePart('ledR', '3', 7); addWire('4:8', 'PGND'); },
     steps: [
-      { t: "D13'e bağla", d: 'Devre hazır, ama bu kez 5V yerine kart kontrol edecek. KABLO ile D13 pininden a4 deliğine bağlan.', why: 'D13 bir dijital çıkış pinidir. Kod onu HIGH (5V) ya da LOW (0V) yapabilir. Program şu an boş olduğu için LED yanmaz.', gw: [['PD13', '0:3']], check: () => partsT('res').some(r => r.legs.some(x => same(x, 'PD13'))), auto: () => ensureWire('PD13', '0:3') },
-      { t: 'Pini aç', d: "Kartın önündeki turuncu PROGRAM düğmesine basarak 'D13 Açık' programını seç.", why: 'digitalWrite(13, HIGH) komutu D13\'e 5V verir. Kod ekranında programın kendisini görebilirsin.', check: () => prog.id === 'on' && litNow > 0, auto: () => setProgram('on') },
+      { t: "D13'e bağla", d: 'Devre hazır, ama bu kez 5V yerine kart kontrol edecek. KABLO ile D13 pininden a4 deliğine bağlan.', why: 'D13 bir dijital çıkış pinidir. Kod onu HIGH (3,3V) ya da LOW (0V) yapabilir. Program şu an boş olduğu için LED yanmaz.', gw: [['PD13', '0:3']], check: () => partsT('res').some(r => r.legs.some(x => same(x, 'PD13'))), auto: () => ensureWire('PD13', '0:3') },
+      { t: 'Pini aç', d: "Kartın önündeki turuncu PROGRAM düğmesine basarak 'D13 Açık' programını seç.", why: 'digitalWrite(D13, HIGH) komutu D13\'e 3,3V verir. Kod ekranında programın kendisini görebilirsin.', check: () => prog.id === 'on' && litNow > 0, auto: () => setProgram('on') },
       { t: 'Yanıp sönsün', d: "Şimdi PROGRAM'dan 'Yanıp Sön' seç.", why: "Kod pini HIGH yapar, 500 ms bekler (delay), LOW yapar, yine bekler. loop() içindeki her şey sonsuza kadar tekrar eder.", check: () => prog.id === 'blink' && seen.toggles >= 3, auto: () => setProgram('blink') },
-      { t: "Kartın kendi LED'i", d: "Kartın üstündeki küçük turuncu L LED'i de seninkiyle birlikte yanıp sönüyor.", why: "Arduino tarzı kartlarda D13 pini, kartın üzerindeki L LED'ine de bağlıdır. Yeni bir kartı denemek için yazılan ilk programa bu yüzden 'Blink' denir.", hl: ['PD13'], next: true },
+      { t: "Kartın kendi LED'i", d: "Kartın üstündeki küçük mavi LED de seninkiyle birlikte yanıp sönüyor.", why: "Deneyap Kart'ın üstünde dahili bir RGB LED var; kodda mavisinin adı LED_BUILTIN. Program D13 ile birlikte onu da açıp kapatıyor. Hiç devre kurmadan yeni bir kartı denemenin en kolay yolu budur.", hl: [], next: true },
     ] },
   { name: 'Buzzer ile alarm', learned: ['Aktif buzzer gerilim verince öter', 'Bir çıkış pini farklı parçaları sürebilir', 'Hangi parça neden direnç ister?'],
     steps: [
@@ -1775,31 +1814,31 @@ const LESSONS = [
       { t: "LED'i tak", d: "YEŞİL LED'i (3) d18 deliğine tak: + bacak d18, − bacak d19.", why: "d18, direncin diğer ucuyla (c18) aynı sütunda: pot → direnç → LED seri bağlandı.", g: { type: 'ledG', row: '3', c: 17 }, check: () => leds().some(l => partsT('res').some(r => r.legs.some(x => same(x, anode(l)) && !partsT('pot').some(p => same(x, p.w))))), hint: () => revHint(() => leds().some(l => partsT('res').some(r => r.legs.some(x => same(x, cathode(l)))))), auto: () => ensurePart('ledG', '3', 17) },
       { t: "GND'ye bağla", d: 'KABLO ile e19 deliğinden GND pinine bağlan.', why: 'Döngü tamam. LED şu an orta parlaklıkta, çünkü pot yarıda (≈ 5kΩ + 220Ω).', gw: [['4:18', 'PGND']], check: () => litNow > 0, auto: () => ensureWire('4:18', 'PGND') },
       { t: 'Düğmeyi çevir', d: "EL aracını seç (1) ve potun düğmesine basılı tut. Düğme döndükçe LED'in parlaklığı değişecek. Durum yazısında direnci izle.", why: 'Toplam direnç 220Ω ile 10.220Ω arasında değişir. I = V / R olduğu için akım, dolayısıyla parlaklık da değişir. Dimmer (ışık ayarı) düğmeleri böyle çalışır.', check: () => partsT('pot').some(p => p.moved && potLedVaries(p)), auto: () => { setTool('hand'); potAuto = 3; } },
-      { t: 'Gerilim bölücü', d: "Potun iki dış ucunu 5V ve GND'ye, orta bacağını A0'a bağlarsan kart düğmenin konumunu okuyabilir.", why: 'Bu bağlantıya gerilim bölücü denir. Orta bacakta 0–5V arası bir gerilim oluşur; analogRead(A0) bunu 0–1023 arası bir sayıya çevirir. Servo dersinde bunu kullanacağız!', next: true },
+      { t: 'Gerilim bölücü', d: "Potun iki dış ucunu 3V3 ve GND'ye, orta bacağını A0'a bağlarsan kart düğmenin konumunu okuyabilir.", why: 'Bu bağlantıya gerilim bölücü denir. Orta bacakta 0–3,3V arası bir gerilim oluşur; analogRead(A0) bunu 0–4095 arası bir sayıya çevirir. Servo dersinde bunu kullanacağız!', next: true },
     ] },
   { name: 'Servo motor', learned: ['Servo istenen açıya döner (0–180°)', 'Kablolar: kahverengi GND, kırmızı 5V, turuncu sinyal', 'PWM sinyali açıyı belirler', 'analogRead + map ile kumanda'],
     steps: [
       { t: 'Servoyu tak', d: "SERVO MOTOR aracını seç (8) ve g21 deliğine dokun. Kablo ucu g21, g22 ve g23'e takılır.", why: 'Servo motor, istenen açıya dönüp orada duran bir motordur. Robot kollarında, RC araba direksiyonlarında ve otomatik kapaklarda kullanılır.', g: { type: 'servo', row: '6', c: 20 }, check: () => partsT('servo').length > 0, auto: () => ensurePart('servo', '6', 20) },
       { t: 'Kahverengi → GND', d: 'KABLO ile f21 deliğinden GND pinine bağlan.', why: 'Servonun 3 kablosu vardır: kahverengi (ya da siyah) = GND, kırmızı = 5V, turuncu (ya da sarı) = sinyal. Renkler standarttır, ezberle!', gw: [['5:20', 'PGND']], check: () => partsT('servo').some(s => same(s.legs[0], 'PGND')), auto: () => ensureWire('5:20', 'PGND') },
       { t: 'Kırmızı → 5V', d: 'KABLO ile f22 deliğinden 5V pinine bağlan.', why: "Motor gücünü 5V'tan alır. Gerçekte büyük servolar karttan fazla akım çekebilir; onlar için ayrı bir güç kaynağı kullanılır.", gw: [['5:21', 'P5V']], check: () => partsT('servo').some(s => same(s.legs[1], 'P5V')), auto: () => ensureWire('5:21', 'P5V') },
-      { t: 'Turuncu → D9', d: 'KABLO ile f23 deliğinden D9~ pinine bağlan.', why: 'Sinyal kablosu açıyı söyler. Kart bu pine saniyede 50 darbe (PWM) gönderir: 1 ms ≈ 0°, 1,5 ms ≈ 90°, 2 ms ≈ 180°. Pindeki ~ işareti PWM destekli olduğunu gösterir.', gw: [['5:22', 'PD9']], check: () => partsT('servo').some(s => same(s.legs[2], 'PD9')), auto: () => ensureWire('5:22', 'PD9') },
+      { t: 'Turuncu → D9', d: 'KABLO ile f23 deliğinden D9 pinine bağlan.', why: 'Sinyal kablosu açıyı söyler. Kart bu pine saniyede 50 darbe (PWM) gönderir: 1 ms ≈ 0°, 1,5 ms ≈ 90°, 2 ms ≈ 180°. Deneyap Kart\'ta D pinlerinin hepsi PWM üretebilir.', gw: [['5:22', 'PD9']], check: () => partsT('servo').some(s => same(s.legs[2], 'PD9')), auto: () => ensureWire('5:22', 'PD9') },
       { t: 'Taramayı başlat', d: "PROGRAM'dan 'Servo Tarama' seç ve servonun beyaz kolunu izle.", why: "Kod açıyı 0'dan 180'e birer birer artırıyor (s.write(a)), sonra geri getiriyor. Seri monitörde açıyı görebilirsin.", check: () => prog.id === 'sweep' && seen.servoTravel > 120, auto: () => setProgram('sweep') },
       { t: 'Kumanda için pot', d: "Şimdi servoyu bir düğmeyle yöneteceğiz. POTANSİYOMETRE'yi (7) b25 deliğine tak.", why: 'Pot burada direnç olarak değil, gerilim bölücü olarak kullanılacak.', g: { type: 'pot', row: '1', c: 24 }, check: () => partsT('pot').length > 0, auto: () => ensurePart('pot', '1', 24) },
-      { t: 'Potu besle', d: "KABLO ile 5V pininden a25'e, sonra a27'den alttaki GND pinine bağlan.", why: "Potun iki dış bacağı 5V ve GND'ye bağlanınca orta bacak, düğmenin konumuna göre 0–5V arası bir gerilim verir.", gw: [['P5V', '0:24'], ['0:26', 'PGND2']], check: () => partsT('pot').some(p => (same(p.a, 'P5V') && same(p.b, 'PGND')) || (same(p.b, 'P5V') && same(p.a, 'PGND'))), auto: () => { ensureWire('P5V', '0:24'); ensureWire('0:26', 'PGND2'); } },
-      { t: 'Orta bacak → A0', d: 'KABLO ile a26 deliğinden A0 pinine bağlan.', why: "A0 analog giriştir: 0V'u 0, 5V'u 1023 olarak okur. Arası da orantılı bir sayıdır.", gw: [['0:25', 'PA0']], check: () => partsT('pot').some(p => same(p.w, 'PA0')), auto: () => ensureWire('0:25', 'PA0') },
-      { t: 'Düğmeyle kumanda', d: "PROGRAM'dan 'Pot → Servo' seç, sonra EL aracıyla potun düğmesini basılı tutarak çevir.", why: 'map(v, 0, 1023, 0, 180) okunan değeri açıya çevirir. Düğmeyi çevirdikçe servo kolu onu takip eder. Seri monitörde A0 değerini izle!', check: () => prog.id === 'potservo' && readA0() != null && seen.potServo > 60, auto: () => { setProgram('potservo'); setTool('hand'); potAuto = 3; } },
+      { t: 'Potu besle', d: "KABLO ile 3V3 pininden a25'e, sonra a27'den sağ alttaki GND pinine bağlan. Dikkat: bu kez 5V değil, 3V3!", why: "Orta bacak birazdan A0'a bağlanacak ve A0 en fazla 3,3V kaldırır. Potu 3V3 ile beslersek orta bacak, düğmenin konumuna göre 0–3,3V arası güvenli bir gerilim verir.", gw: [['P3V3', '0:24'], ['0:26', 'PGND2']], check: () => partsT('pot').some(p => (same(p.a, 'P3V3') && same(p.b, 'PGND')) || (same(p.b, 'P3V3') && same(p.a, 'PGND'))), auto: () => { ensureWire('P3V3', '0:24'); ensureWire('0:26', 'PGND2'); } },
+      { t: 'Orta bacak → A0', d: 'KABLO ile a26 deliğinden A0 pinine bağlan.', why: "A0 analog giriştir: 0V'u 0, 3,3V'u 4095 olarak okur (12 bit). Arası da orantılı bir sayıdır.", gw: [['0:25', 'PA0']], check: () => partsT('pot').some(p => same(p.w, 'PA0')), auto: () => ensureWire('0:25', 'PA0') },
+      { t: 'Düğmeyle kumanda', d: "PROGRAM'dan 'Pot → Servo' seç, sonra EL aracıyla potun düğmesini basılı tutarak çevir.", why: 'map(v, 0, 4095, 0, 180) okunan değeri açıya çevirir. Düğmeyi çevirdikçe servo kolu onu takip eder. Seri monitörde A0 değerini izle!', check: () => prog.id === 'potservo' && readA0() != null && seen.potServo > 60, auto: () => { setProgram('potservo'); setTool('hand'); potAuto = 3; } },
     ] },
   { name: 'Ultrasonik sensör', learned: ['HC-SR04 ses yankısıyla mesafe ölçer', 'Bacaklar: VCC, TRIG, ECHO, GND', 'Mesafe = süre × 0,034 / 2', 'Ölçülen mesafeye göre karar veren program'],
     steps: [
       { t: 'Sensörü tak', d: "ULTRASONİK SENSÖR aracını seç (9) ve g9 deliğine dokun. 4 bacağı g9, g10, g11 ve g12'ye yerleşir.", why: "HC-SR04 iki göze benzer: biri insan kulağının duyamayacağı 40 kHz'lik bir ses gönderir, diğeri yankıyı dinler. Yarasalar da avlanırken aynı yöntemi kullanır!", g: { type: 'sonar', row: '6', c: 8 }, check: () => partsT('sonar').length > 0, auto: () => ensurePart('sonar', '6', 8) },
-      { t: 'VCC → 5V', d: 'KABLO ile f9 deliğinden 5V pinine bağlan.', why: 'Bacak sırası soldan: VCC, TRIG, ECHO, GND. Ters beslemek sensörü yakabilir, sıraya dikkat!', gw: [['5:8', 'P5V']], check: () => partsT('sonar').some(s => same(s.legs[0], 'P5V')), auto: () => ensureWire('5:8', 'P5V') },
-      { t: 'TRIG → D7', d: 'KABLO ile f10 deliğinden D7 pinine bağlan.', why: 'TRIG (tetik): kart buraya 10 mikrosaniyelik bir darbe verir ve sensör bir ses patlaması gönderir.', gw: [['5:9', 'PD7']], check: () => partsT('sonar').some(s => same(s.legs[1], 'PD7')), auto: () => ensureWire('5:9', 'PD7') },
-      { t: 'ECHO → D8', d: 'KABLO ile f11 deliğinden D8 pinine bağlan.', why: 'ECHO (yankı): ses gidip geri dönene kadar bu pin HIGH kalır. Kart bu süreyi pulseIn ile ölçer.', gw: [['5:10', 'PD8']], check: () => partsT('sonar').some(s => same(s.legs[2], 'PD8')), auto: () => ensureWire('5:10', 'PD8') },
-      { t: "GND'ye bağla", d: 'KABLO ile f12 deliğinden alttaki GND pinine bağlan.', why: 'Kartta iki GND pini var; ikisi de içeride aynı yere bağlıdır. Hangisini kullanırsan kullan.', gw: [['5:11', 'PGND2']], check: () => partsT('sonar').some(s => same(s.legs[3], 'PGND')), auto: () => ensureWire('5:11', 'PGND2') },
+      { t: 'VCC → 3V3', d: 'KABLO ile f9 deliğinden 3V3 pinine bağlan.', why: "Bacak sırası soldan: VCC, TRIG, ECHO, GND. Sensörü 5V ile beslersen ECHO bacağı karta 5V gönderir ve pini bozabilir. Bu yüzden 3,3V ile de çalışan HC-SR04P modelini 3V3'ten besliyoruz.", gw: [['5:8', 'P3V3']], check: () => partsT('sonar').some(s => same(s.legs[0], 'P3V3')), auto: () => ensureWire('5:8', 'P3V3') },
+      { t: 'TRIG → D0', d: 'KABLO ile f10 deliğinden D0 pinine bağlan.', why: 'TRIG (tetik): kart buraya 10 mikrosaniyelik bir darbe verir ve sensör bir ses patlaması gönderir.', gw: [['5:9', 'PD0']], check: () => partsT('sonar').some(s => same(s.legs[1], 'PD0')), auto: () => ensureWire('5:9', 'PD0') },
+      { t: 'ECHO → D1', d: 'KABLO ile f11 deliğinden D1 pinine bağlan.', why: 'ECHO (yankı): ses gidip geri dönene kadar bu pin HIGH kalır. Kart bu süreyi pulseIn ile ölçer.', gw: [['5:10', 'PD1']], check: () => partsT('sonar').some(s => same(s.legs[2], 'PD1')), auto: () => ensureWire('5:10', 'PD1') },
+      { t: "GND'ye bağla", d: 'KABLO ile f12 deliğinden sağ alttaki GND pinine bağlan.', why: 'Kartta üç GND pini var; hepsi içeride aynı yere bağlıdır. Hangisini kullanırsan kullan.', gw: [['5:11', 'PGND2']], check: () => partsT('sonar').some(s => same(s.legs[3], 'PGND')), auto: () => ensureWire('5:11', 'PGND2') },
       { t: 'Mesafeyi ölç', d: "PROGRAM'dan 'Mesafe Ölçer' seç. Sonra sensörün arkasındaki sarı ENGEL'i tutup sürükle. VR'da elini de sensörün arkasına koyabilirsin.", why: "Mesafe = süre × ses hızı / 2. Ses hızı ≈ 0,034 cm/µs. 2'ye bölüyoruz çünkü ses engele gidip geri geliyor. Seri monitörde mesafeyi izle!", check: () => prog.id === 'dist' && seen.dMax - seen.dMin > 30, auto: () => { setProgram('dist'); obstacleAuto = 3; } },
       { t: 'Park sensörü: buzzer', d: "Şimdi bir park sensörü yapalım. BUZZER'ı (6) g16 deliğine tak (+ g16, − g18).", why: 'Mesafeye göre bip sıklığı değişecek, tıpkı arabalardaki gibi.', g: { type: 'buz', row: '6', c: 15 }, check: () => partsT('buz').length > 0, auto: () => ensurePart('buz', '6', 15) },
       { t: "Buzzer'ı bağla", d: "KABLO ile D13 pininden f16'ya, sonra h18 deliğinden GND pinine bağlan.", why: "Buzzer'ı Ders 5'teki gibi D13 ile süreceğiz.", gw: [['PD13', '5:15'], ['7:17', 'PGND']], check: () => partsT('buz').some(b => same(anode(b), 'PD13') && same(cathode(b), 'PGND')), hint: () => revHint(() => partsT('buz').some(b => same(cathode(b), 'PD13'))), auto: () => { ensureWire('PD13', '5:15'); ensureWire('7:17', 'PGND'); } },
-      { t: 'Park sensörü', d: "PROGRAM'dan 'Park Sensörü' seç ve ENGEL'i sensöre yaklaştır. Yaklaştıkça bip sıklaşır, 10 cm'nin altında sürekli öter!", why: 'Kod bekleme süresini mesafeyle orantılı yapar: delay(cm × 5). Yakın = kısa bekleme = hızlı bip. Arabalardaki park sensörleri tam olarak böyle çalışır.', check: () => prog.id === 'park' && seen.parkBuzz, auto: () => { setProgram('park'); obstacleT = 0.12; } },
+      { t: 'Park sensörü', d: "PROGRAM'dan 'Park Sensörü' seç ve ENGEL'i sensöre yaklaştır. Yaklaştıkça bip sıklaşır, 10 cm'nin altında sürekli öter!", why: 'Kod bekleme süresini mesafeyle orantılı yapar: delay(cm × 5). Yakın = kısa bekleme = hızlı bip. Arabalardaki park sensörleri tam olarak böyle çalışır.', check: () => prog.id === 'park' && seen.parkBuzz, auto: () => { setProgram('park'); obstacleT = 0.05; } },
     ] },
   { name: 'LCD ekran', learned: ['16x2 LCD: 2 satır, satır başına 16 karakter', 'I2C: sadece 2 veri kablosu (SDA, SCL)', 'Güç var ama veri yoksa: kareler', 'LCD Türkçe karakter gösteremez'],
     steps: [
@@ -1807,20 +1846,20 @@ const LESSONS = [
       { t: 'GND bağla', d: 'KABLO ile b4 deliğinden GND pinine bağlan.', why: 'Bacak sırası soldan: GND, VCC, SDA, SCL. Önce toprağı (GND), sonra gücü bağlamak iyi bir alışkanlıktır.', gw: [['1:3', 'PGND']], check: () => partsT('lcd').some(p => same(p.legs[0], 'PGND')), auto: () => ensureWire('1:3', 'PGND') },
       { t: 'VCC → 5V', d: 'KABLO ile b5 deliğinden 5V pinine bağlan. Sonra ekrana bak!', why: 'Ekran güç alınca arka ışığı yanar. Ama henüz veri kablosu yok, yani kart onunla konuşamıyor.', gw: [['1:4', 'P5V']], check: () => partsT('lcd').some(p => same(p.legs[1], 'P5V')), auto: () => ensureWire('1:4', 'P5V') },
       { t: 'Neden kareler var?', d: 'Ekranın üst satırında dolu kareler görüyorsun. Bu bir arıza değil!', why: "LCD güç alıp hiç komut almadığında üst satırı kare kare gösterir. Gerçek hayattaki 'ekranım sadece kare gösteriyor' sorununun sebebi genelde budur: veri kabloları (SDA/SCL) yanlış ya da kod çalışmıyor. Bazen de arkadaki mavi kontrast potunu çevirmek gerekir.", next: true },
-      { t: 'SDA → A4', d: 'KABLO ile b6 deliğinden A4 SDA pinine bağlan.', why: "SDA (Serial Data) veri hattıdır. I2C'de birçok cihaz aynı iki kabloyu paylaşabilir; her birinin kendi adresi vardır (bu LCD'ninki 0x27).", gw: [['1:5', 'PA4']], check: () => partsT('lcd').some(p => same(p.legs[2], 'PA4')), auto: () => ensureWire('1:5', 'PA4') },
-      { t: 'SCL → A5', d: 'KABLO ile b7 deliğinden A5 SCL pinine bağlan.', why: "SCL (Serial Clock) saat hattıdır: kart her 'tık'ta bir bit veri gönderir. SDA ile SCL'yi karıştırırsan ekran yine sadece kare gösterir.", gw: [['1:6', 'PA5']], check: () => partsT('lcd').some(p => same(p.legs[3], 'PA5')), auto: () => ensureWire('1:6', 'PA5') },
+      { t: 'SDA → SDA', d: 'KABLO ile b6 deliğinden kartın SDA pinine bağlan.', why: "SDA (Serial Data) veri hattıdır. I2C'de birçok cihaz aynı iki kabloyu paylaşabilir; her birinin kendi adresi vardır (bu LCD'ninki 0x27). Deneyap Kart'ta SDA aynı zamanda D10 pinidir. Gerçek devrede 5V'luk ekranla kart arasına bir seviye dönüştürücü koymak en güvenlisidir.", gw: [['1:5', 'PSDA']], check: () => partsT('lcd').some(p => same(p.legs[2], 'PSDA')), auto: () => ensureWire('1:5', 'PSDA') },
+      { t: 'SCL → SCL', d: 'KABLO ile b7 deliğinden kartın SCL pinine bağlan.', why: "SCL (Serial Clock) saat hattıdır: kart her 'tık'ta bir bit veri gönderir. SDA ile SCL'yi karıştırırsan ekran yine sadece kare gösterir.", gw: [['1:6', 'PSCL']], check: () => partsT('lcd').some(p => same(p.legs[3], 'PSCL')), auto: () => ensureWire('1:6', 'PSCL') },
       { t: 'Yazı yazdır', d: "PROGRAM'dan 'LCD Merhaba' seç ve ekrana bak!", why: 'lcd.setCursor(sütun, satır) imleci konumlandırır, lcd.print() yazar. Alt satırdaki sayaç her saniye artıyor.', check: () => prog.id === 'lcd' && seen.lcdText, auto: () => setProgram('lcd') },
       { t: 'Türkçe karakter?', d: "Ekranda 'Dünya' yerine 'Dunya' yazdığını fark ettin mi?", why: 'Bu LCD\'lerin yazı tipinde ç, ğ, ı, ö, ş, ü harfleri yoktur. Bu yüzden kodda Türkçe karakter kullanılmaz. İstersen lcd.createChar() ile kendi karakterini çizebilirsin (en fazla 8 tane).', next: true },
     ] },
   { name: 'Sıcaklık sensörü', learned: ['LM35: her 1°C için 10 mV verir', 'analogRead → mV → °C dönüşümü', 'Ölçüp karar veren termostat', 'Sensörü ters takmak onu ısıtır'],
-    prefill: () => { placePart('lcd', '0', 3); addWire('1:3', 'PGND'); addWire('1:4', 'P5V'); addWire('1:5', 'PA4'); addWire('1:6', 'PA5'); },
+    prefill: () => { placePart('lcd', '0', 3); addWire('1:3', 'PGND'); addWire('1:4', 'P5V'); addWire('1:5', 'PSDA'); addWire('1:6', 'PSCL'); },
     steps: [
       { t: 'Sensörü tak', d: "LCD'yi senin için bağladım. SICAKLIK SENSÖRÜ aracını seç (T tuşu) ve g15 deliğine dokun. 3 bacağı g15, g16 ve g17'ye yerleşir.", why: 'LM35 küçük bir sıcaklık sensörüdür. Düz yüzü sana bakarken bacaklar soldan: +5V, ÇIKIŞ, GND. Çıkış gerilimi sıcaklıkla doğru orantılıdır.', g: { type: 'temp', row: '6', c: 14 }, check: () => partsT('temp').length > 0, auto: () => ensurePart('temp', '6', 14) },
       { t: '+5V bacağı', d: 'KABLO ile f15 deliğinden 5V pinine bağlan.', why: 'Sensörün içinde küçük bir devre var; çalışmak için beslemeye ihtiyacı var.', gw: [['5:14', 'P5V']], check: () => partsT('temp').some(p => same(p.legs[0], 'P5V')), auto: () => ensureWire('5:14', 'P5V') },
       { t: 'Çıkış → A1', d: 'KABLO ile f16 deliğinden A1 pinine bağlan.', why: "Orta bacak sıcaklığa göre bir gerilim verir: 25°C'de 250 mV, 30°C'de 300 mV. A1 analog giriş olduğu için bu gerilimi ölçebilir.", gw: [['5:15', 'PA1']], check: () => partsT('temp').some(p => same(p.legs[1], 'PA1')), auto: () => ensureWire('5:15', 'PA1') },
-      { t: "GND'ye bağla", d: 'KABLO ile f17 deliğinden alttaki GND pinine bağlan.', why: 'Dikkat: LM35\'i ters takarsan (5V ile GND yer değiştirirse) çok ısınır ve parmağını yakabilir!', gw: [['5:16', 'PGND2']], check: () => partsT('temp').some(p => same(p.legs[2], 'PGND')), auto: () => ensureWire('5:16', 'PGND2') },
-      { t: 'Termometreyi çalıştır', d: "PROGRAM'dan 'Termometre' seç. LCD'de oda sıcaklığını göreceksin.", why: "Kod A1'i okur (0–1023), bunu milivolta çevirir (× 5000 / 1023) ve 10'a böler, çünkü LM35 her 1°C için 10 mV verir.", check: () => prog.id === 'temp' && ctxNow.tempC != null, auto: () => setProgram('temp') },
-      { t: 'Parmağınla ısıt', d: "EL aracını seç (1) ve sensörü basılı tutarak parmağınla ısıt. 30°C'yi geçince D13 açılır (kartın L LED'i yanar).", why: "Vücut sıcaklığın (~36°C) sensörü ısıtır. Kod 'c > 30' ise D13'ü açıyor: bu bir termostattır. D13'e LED, buzzer ya da röleyle bir fan bağlayabilirsin. Bıraktığında sensör yavaşça soğur.", check: () => prog.id === 'temp' && seen.tempMax > 30, auto: () => { setTool('hand'); tempAuto = 5; } },
+      { t: "GND'ye bağla", d: 'KABLO ile f17 deliğinden sağ alttaki GND pinine bağlan.', why: 'Dikkat: LM35\'i ters takarsan (5V ile GND yer değiştirirse) çok ısınır ve parmağını yakabilir!', gw: [['5:16', 'PGND2']], check: () => partsT('temp').some(p => same(p.legs[2], 'PGND')), auto: () => ensureWire('5:16', 'PGND2') },
+      { t: 'Termometreyi çalıştır', d: "PROGRAM'dan 'Termometre' seç. LCD'de oda sıcaklığını göreceksin.", why: "Kod A1'i okur (0–4095), bunu milivolta çevirir (× 3300 / 4095) ve 10'a böler, çünkü LM35 her 1°C için 10 mV verir.", check: () => prog.id === 'temp' && ctxNow.tempC != null, auto: () => setProgram('temp') },
+      { t: 'Parmağınla ısıt', d: "EL aracını seç (1) ve sensörü basılı tutarak parmağınla ısıt. 30°C'yi geçince D13 açılır ve LCD'de 'SICAK!' yazar.", why: "Vücut sıcaklığın (~36°C) sensörü ısıtır. Kod 'c > 30' ise D13'ü açıyor: bu bir termostattır. D13'e LED, buzzer ya da röleyle bir fan bağlayabilirsin. Bıraktığında sensör yavaşça soğur.", check: () => prog.id === 'temp' && seen.tempMax > 30, auto: () => { setTool('hand'); tempAuto = 5; } },
       { t: 'Gerçek hayatta', d: 'Klimalar, buzdolapları, 3D yazıcı tablaları ve akıllı seralar hep böyle çalışır: ÖLÇ → KARŞILAŞTIR → KARAR VER.', why: 'Bu üçlüye kontrol döngüsü denir. Akıllı bir serada sıcaklık 30°C\'yi geçince fanı açmak, tam olarak bu dersteki kod kadar basittir.', next: true },
     ] },
   { name: 'RGB LED ve renk karıştırma', learned: ['RGB LED = tek gövdede 3 LED', 'Ortak katot: en uzun bacak GND', 'Her renge ayrı direnç', 'PWM (analogWrite) ile parlaklık ve renk karışımı'],
@@ -1830,21 +1869,21 @@ const LESSONS = [
       { t: 'Kırmızıya direnç', d: "DİRENÇ aracını seç (3) ve i11 deliğine dokun (i11 → i15).", why: "Üç renk ayrı LED olduğu için HER birine ayrı 220Ω gerekir. Ortak bacağa tek direnç koymak işe yaramaz: renkler birbirinin akımını çalar ve parlaklıkları eşit olmaz.", g: { type: 'res', row: '8', c: 10 }, check: () => parts.some(p => p.type === 'res' && (same(p.a, '6:10') || same(p.b, '6:10'))), auto: () => ensurePart('res', '8', 10) },
       { t: 'Yeşile direnç', d: "Bir DİRENÇ daha: j13 deliğine dokun (j13 → j17).", why: 'Yeşil bacak g13 sütununda; direncin bir ucu aynı sütuna, diğer ucu boş bir sütuna gelir.', g: { type: 'res', row: '9', c: 12 }, check: () => parts.some(p => p.type === 'res' && (same(p.a, '6:12') || same(p.b, '6:12'))), auto: () => ensurePart('res', '9', 12) },
       { t: 'Maviye direnç', d: "Son DİRENÇ: h14 deliğine dokun (h14 → h18).", why: 'Mavi LED genelde biraz daha yüksek gerilim ister (~3V). Gerçek projelerde mavi için bazen 100–150Ω seçilir; biz basit tutup hepsine 220Ω koyuyoruz.', g: { type: 'res', row: '7', c: 13 }, check: () => parts.some(p => p.type === 'res' && (same(p.a, '6:13') || same(p.b, '6:13'))), auto: () => ensurePart('res', '7', 13) },
-      { t: 'Renkleri pinlere bağla', d: 'KABLO ile: D9~ → f15 (kırmızı), D10~ → f17 (yeşil), D11~ → f18 (mavi).', why: "Bu üç pinin yanında ~ işareti var: PWM destekliler. PWM pini çok hızlı açıp kapatarak (saniyede ~500 kez) 'yarım parlaklık' gibi ara değerler üretir.", gw: [['PD9', '5:14'], ['PD10', '5:16'], ['PD11', '5:17']], check: () => { const r = solve({ pins: { PD9: 1, PD10: 1, PD11: 1 } }); return partsT('rgb').some(p => [0, 1, 2].every(i => r.leds.get(p.ch[i])?.on && r.leds.get(p.ch[i]).withR)); }, auto: () => { ensureWire('PD9', '5:14'); ensureWire('PD10', '5:16'); ensureWire('PD11', '5:17'); } },
+      { t: 'Renkleri pinlere bağla', d: 'KABLO ile: D9 → f15 (kırmızı), D14 → f17 (yeşil), D15 → f18 (mavi).', why: "Deneyap Kart'ta D pinlerinin hepsi PWM üretebilir. PWM pini çok hızlı açıp kapatarak (saniyede yaklaşık bin kez) 'yarım parlaklık' gibi ara değerler üretir.", gw: [['PD9', '5:14'], ['PD14', '5:16'], ['PD15', '5:17']], check: () => { const r = solve({ pins: { PD9: 1, PD14: 1, PD15: 1 } }); return partsT('rgb').some(p => [0, 1, 2].every(i => r.leds.get(p.ch[i])?.on && r.leds.get(p.ch[i]).withR)); }, auto: () => { ensureWire('PD9', '5:14'); ensureWire('PD14', '5:16'); ensureWire('PD15', '5:17'); } },
       { t: 'Gökkuşağı!', d: "PROGRAM'dan 'RGB Gökkuşağı' seç ve LED'in renk değiştirmesini izle. Seri monitörde R, G, B değerlerine bak.", why: 'analogWrite(pin, 0–255) parlaklığı ayarlar. Kırmızı + yeşil = sarı, kırmızı + mavi = mor, yeşil + mavi = camgöbeği, üçü birden = beyaz. 256 × 256 × 256 ≈ 16,7 milyon renk!', check: () => prog.id === 'rgb' && seen.rgbMix && seen.rgbColors.size >= 3, auto: () => setProgram('rgb') },
       { t: 'Neden 220Ω, neden ayrı?', d: "Bir rengin direncini sil ve ne olduğunu gör: o renk yanar ve eğitmen sana nedenini anlatır.", why: "Kural hiç değişmiyor: LED + direnç = güvenli. RGB LED aslında 3 LED olduğu için kural 3 kez uygulanır. Bunu deneyip hata kartını okumak isteğe bağlı; İLERİ ile geçebilirsin.", next: true },
     ] },
   { name: 'DC motor ve transistör', learned: ['Motor bir pinden fazla akım çeker', 'NPN transistör: küçük baz akımı → büyük akımı açar', 'Bacaklar: E → GND, B → 220Ω → pin, C → yük', 'PWM ile motor hızı'],
     steps: [
-      { t: 'Motoru pine bağlama!', d: "DC motor, LED'den yüzlerce kat fazla akım çeker. Bu yüzden onu asla doğrudan bir pine bağlamıyoruz.", why: "Bir pin en fazla 20–40 mA verir. Küçük bir oyuncak motoru bile 100–250 mA çeker, ilk kalkışta daha fazla. Çözüm: transistör. Transistör, pinden gelen küçük bir akımla büyük akımı açıp kapatan elektronik bir anahtardır.", next: true },
+      { t: 'Motoru pine bağlama!', d: "DC motor, LED'den yüzlerce kat fazla akım çeker. Bu yüzden onu asla doğrudan bir pine bağlamıyoruz.", why: "Bir pinden güvenle en fazla ~20 mA çekebilirsin. Küçük bir oyuncak motoru bile 100–250 mA çeker, ilk kalkışta daha fazla. Çözüm: transistör. Transistör, pinden gelen küçük bir akımla büyük akımı açıp kapatan elektronik bir anahtardır.", next: true },
       { t: 'Transistörü tak', d: "TRANSİSTÖR aracını seç (N tuşu) ve b19 deliğine dokun. 3 bacağı b19, b20 ve b21'e yerleşir.", why: 'Bu bir 2N2222 NPN transistör. Düz yüzü sana bakarken bacaklar soldan: E (emiter), B (baz), C (kollektör). Baza akım gelince C ile E arası iletken olur.', g: { type: 'npn', row: '1', c: 18 }, check: () => partsT('npn').length > 0, auto: () => ensurePart('npn', '1', 18) },
       { t: 'Emiter → GND', d: 'KABLO ile a19 deliğinden GND pinine bağlan.', why: 'NPN transistörde akım C\'den girer, E\'den çıkar. E her zaman GND tarafına bağlanır.', gw: [['0:18', 'PGND']], check: () => partsT('npn').some(t => same(t.legs[0], 'PGND')), auto: () => ensureWire('0:18', 'PGND') },
       { t: 'Baz direnci', d: "DİRENÇ aracını seç (3) ve c16 deliğine dokun (c16 → c20). Direncin sağ ucu bazın sütununa gelir.", why: 'Baz dirençsiz bağlanırsa baz-emiter arası kısa devre gibi davranır ve hem transistör hem pin yanabilir. 220Ω burada da koruyucumuz.', g: { type: 'res', row: '2', c: 15 }, check: () => parts.some(p => p.type === 'res' && partsT('npn').some(t => same(p.a, t.legs[1]) || same(p.b, t.legs[1]))), auto: () => ensurePart('res', '2', 15) },
-      { t: 'Direnç → D9', d: 'KABLO ile D9~ pininden a16 deliğine bağlan.', why: "D9 bir PWM pini. Böylece motoru sadece açıp kapatmakla kalmayıp hızını da ayarlayabileceğiz.", gw: [['PD9', '0:15']], check: () => { const r = solve({ pins: { PD9: 1 } }); return partsT('npn').some(t => r.tinfo.get(t)?.gate > 0 && !r.tinfo.get(t).noBaseR); }, auto: () => ensureWire('PD9', '0:15') },
+      { t: 'Direnç → D9', d: 'KABLO ile D9 pininden a16 deliğine bağlan.', why: "D9 bir PWM pini. Böylece motoru sadece açıp kapatmakla kalmayıp hızını da ayarlayabileceğiz.", gw: [['PD9', '0:15']], check: () => { const r = solve({ pins: { PD9: 1 } }); return partsT('npn').some(t => r.tinfo.get(t)?.gate > 0 && !r.tinfo.get(t).noBaseR); }, auto: () => ensureWire('PD9', '0:15') },
       { t: 'Motoru tak', d: "DC MOTOR aracını seç (M tuşu) ve d23 deliğine dokun. Bacakları d23 (+, kırmızı) ve d25'e (−, siyah) yerleşir.", why: 'DC motorun içinde mıknatıslar ve bir bobin var. Akım bobinden geçince manyetik alan oluşur ve mil döner. Uçları ters bağlarsan ters yöne döner.', g: { type: 'motor', row: '3', c: 22 }, check: () => partsT('motor').length > 0, auto: () => ensurePart('motor', '3', 22) },
       { t: 'Motor + → 5V', d: 'KABLO ile 5V pininden a23 deliğine bağlan.', why: "Motor gücünü pinden değil, doğrudan 5V'tan alıyor. Pin sadece transistörü kontrol edecek.", gw: [['P5V', '0:22']], check: () => partsT('motor').some(m => same(m.a, 'P5V')), auto: () => ensureWire('P5V', '0:22') },
       { t: 'Motor − → C', d: 'KABLO ile a25 deliğinden a21 deliğine (transistörün C bacağı) bağlan.', why: 'Artık yol tamam: 5V → motor → C → (transistör açıksa) E → GND. Transistör, motorun GND tarafında bir anahtar gibi duruyor. Buna low-side switch (alt taraf anahtarlama) denir.', gw: [['0:24', '0:20']], check: () => partsT('motor').some(m => partsT('npn').some(t => same(m.b, t.legs[2]))), auto: () => ensureWire('0:24', '0:20') },
-      { t: 'Hızı ayarla', d: "PROGRAM'dan 'Motor Hız (PWM)' seç. Motor yavaşça hızlanıp yavaşlayacak. Seri monitörde PWM değerini izle.", why: 'analogWrite(9, 0–255): 0 = dur, 255 = tam hız. İstersen Ders 7\'deki gibi bir potu A0\'a bağla; program o zaman hızı düğmeden okur.', check: () => prog.id === 'motor' && seen.motorT && seen.motorMax > 0.8 && seen.motorSlow, auto: () => setProgram('motor') },
+      { t: 'Hızı ayarla', d: "PROGRAM'dan 'Motor Hız (PWM)' seç. Motor yavaşça hızlanıp yavaşlayacak. Seri monitörde PWM değerini izle.", why: 'analogWrite(D9, 0–255): 0 = dur, 255 = tam hız. İstersen Ders 7\'deki gibi bir potu A0\'a bağla; program o zaman hızı düğmeden okur.', check: () => prog.id === 'motor' && seen.motorT && seen.motorMax > 0.8 && seen.motorSlow, auto: () => setProgram('motor') },
       { t: 'Gerçek hayatta', d: 'Fanlar, robot tekerlekleri, pompalar ve drone pervaneleri böyle sürülür.', why: "Gerçek devrede motora ters paralel bir diyot (1N4007) da eklenir: motor durunca bobin ters bir gerilim darbesi üretir, diyot bunu güvenle söndürür. İki yöne döndürmek için L298N ya da TB6612 gibi bir motor sürücü (H köprüsü) kullanılır.", next: true },
     ] },
 ];
@@ -1863,31 +1902,31 @@ function ifShape(list, cond, thenSig, elseSig) {
   });
 }
 const LED13 = () => { placePart('res', '2', 3); placePart('ledR', '3', 7); addWire('PD13', '0:3'); addWire('4:8', 'PGND'); };
-const POTA0 = () => { placePart('pot', '1', 24); addWire('P5V', '0:24'); addWire('0:26', 'PGND2'); addWire('0:25', 'PA0'); };
+const POTA0 = () => { placePart('pot', '1', 24); addWire('P3V3', '0:24'); addWire('0:26', 'PGND2'); addWire('0:25', 'PA0'); };
 const BLINK = (ms = 500) => [B('dw', 13, 'HIGH'), B('wait', ms), B('dw', 13, 'LOW'), B('wait', ms)];
 const CODE_LESSONS = [
   { name: 'Kod blokları ile tanışma', learned: ['setup() bir kez, loop() sonsuza kadar çalışır', 'Her blok bir kod satırıdır', 'YÜKLE programı karta gönderir', 'Seri monitör karttan gelen mesajları gösterir'],
     steps: [
-      { t: 'Yazılım + Elektronik', d: "Bu modda devreyi kurmakla kalmayıp onu yöneten programı da sen yazacaksın. Arkadaki büyük KOD panosuna bak: solda BLOKLAR, ortada PROGRAMIM, sağda bloklardan oluşan gerçek ARDUINO KODU var.", why: 'Blokla yazınca yazım hatası yapamazsın, ama sağda gerçek C++ kodunu da görürsün. Böylece hem programın mantığını hem de gerçek yazımını aynı anda öğrenirsin.', next: true, kt: () => [kbG] },
-      { t: 'setup() ve loop()', d: 'Her Arduino programının iki bölümü vardır. setup() kart açılınca BİR KEZ çalışır ve pinleri hazırlar. loop() ise sonsuza kadar tekrar tekrar çalışır.', why: "Senin eklediğin bloklar loop()'un içine girer. setup() kısmını kod üreteci senin için yazar: örneğin PİN YAZ 13 kullanırsan oraya pinMode(13, OUTPUT) ekler.", next: true },
+      { t: 'Yazılım + Elektronik', d: "Bu modda devreyi kurmakla kalmayıp onu yöneten programı da sen yazacaksın. Arkadaki büyük KOD panosuna bak: solda BLOKLAR, ortada PROGRAMIM, sağda bloklardan oluşan gerçek DENEYAP KART KODU var.", why: 'Blokla yazınca yazım hatası yapamazsın, ama sağda gerçek C++ kodunu da görürsün. Böylece hem programın mantığını hem de gerçek yazımını aynı anda öğrenirsin.', next: true, kt: () => [kbG] },
+      { t: 'setup() ve loop()', d: 'Deneyap Kart da Arduino diliyle programlanır ve her programın iki bölümü vardır. setup() kart açılınca BİR KEZ çalışır ve pinleri hazırlar. loop() ise sonsuza kadar tekrar tekrar çalışır.', why: "Senin eklediğin bloklar loop()'un içine girer. setup() kısmını kod üreteci senin için yazar: örneğin PİN YAZ D13 kullanırsan oraya pinMode(D13, OUTPUT) ekler.", next: true },
       { t: 'İlk bloğunu ekle', d: "Soldaki BLOKLAR'dan BEKLE (delay) bloğuna dokun. PROGRAMIM listesine eklenecek ve sağdaki kodda delay(500); satırı belirecek.", why: "Bloğun rengi, sağdaki kodda o bloğa ait satırın yanında da görünür. Hangi bloğun hangi satır olduğunu böyle takip edersin.", check: () => kb.prog.some(b => b.k === 'wait'), auto: () => kbSet([...kb.prog, B('wait')]), kt: () => [kbPal.wait] },
       { t: 'Ayarını değiştir', d: "Listede BEKLE bloğu seçili (beyaz çerçeve). Altındaki 'SÜRE: 500 ms' düğmesine dokunarak süreyi 1000 ms yap.", why: 'Her bloğun ayarları vardır: pin numarası, süre, açı gibi. Bir bloğa dokunarak seçersin, ayar düğmeleriyle değiştirirsin. ▲ ▼ ile taşır, SİL ile silersin.', check: () => kb.prog.some(b => b.k === 'wait' && b.v[0] === 1000), auto: () => { const b = kb.prog.find(x => x.k === 'wait'); if (b) b.v[0] = 1000; else kb.prog.push(B('wait', 1000)); kb.sel = kb.prog.findIndex(x => x.k === 'wait'); kbChanged(); }, kt: () => [kbChipBtns[0]] },
-      { t: 'Karta yükle', d: 'Şimdi YÜKLE ▶ KARTA düğmesine bas. Program karta gider ve çalışır; çalışan satır sağdaki kodda sarıyla parlar.', why: "Gerçekte de Arduino IDE'de Yükle düğmesine basınca kod derlenir ve USB kablosuyla karta gönderilir. Programı değiştirirsen yeniden yüklemen gerekir.", check: () => upNow(), auto: () => kbUpload(), kt: () => [kbUp] },
+      { t: 'Karta yükle', d: 'Şimdi YÜKLE ▶ KARTA düğmesine bas. Program karta gider ve çalışır; çalışan satır sağdaki kodda sarıyla parlar.', why: "Gerçekte de Arduino IDE'de kart olarak 'Deneyap Kart' seçip Yükle düğmesine basınca kod derlenir ve USB kablosuyla karta gönderilir. Programı değiştirirsen yeniden yüklemen gerekir.", check: () => upNow(), auto: () => kbUpload(), kt: () => [kbUp] },
       { t: 'Seri monitör', d: 'Sağ alttaki SERİ MONİTÖR, kartın bilgisayara gönderdiği mesajları gösterir. SERİ MONİTÖR bloğuyla oraya değer yazdırabilirsin.', why: 'Seri monitör programcının en iyi arkadaşıdır: sensör ne okuyor, kod nereye girdi, hepsini oradan görürsün. Hata ayıklamanın (debug) ilk adımı budur.', next: true },
     ] },
-  { name: 'İlk kodun: LED yak', learned: ['digitalWrite(pin, HIGH) pine 5V verir', 'LOW = 0V: akım durur', 'pinMode setup() içinde yazılır', 'Kodun çalışması için devre de doğru olmalı'],
+  { name: 'İlk kodun: LED yak', learned: ['digitalWrite(pin, HIGH) pine 3,3V verir', 'LOW = 0V: akım durur', 'pinMode setup() içinde yazılır', 'Kodun çalışması için devre de doğru olmalı'],
     steps: [
       { t: "D13'ü breadboard'a getir", d: "Önce devre! KABLO aracını seç (0). Kartın D13 pininden breadboard'da parlayan a4 deliğine kablo çek.", why: "Bu kez LED'i 5V'a değil D13'e bağlıyoruz. Böylece LED'e giden gerilimi kod açıp kapatabilecek.", gw: [['PD13', '0:3']], check: () => anyColTo('PD13'), auto: () => ensureWire('PD13', '0:3') },
-      { t: 'Direnci tak', d: 'DİRENÇ aracını seç (4) ve c4 deliğine dokun.', why: 'Kod D13\'e 5V verdiğinde akımı 220Ω direnç sınırlayacak. Pinler en fazla ~20 mA verebilir; direnç hem LED\'i hem de kartı korur.', g: { type: 'res', row: '2', c: 3 }, check: () => partsT('res').some(r => r.legs.some(l => same(l, 'PD13'))), auto: () => ensurePart('res', '2', 3) },
+      { t: 'Direnci tak', d: 'DİRENÇ aracını seç (4) ve c4 deliğine dokun.', why: 'Kod D13\'e 3,3V verdiğinde akımı 220Ω direnç sınırlayacak: (3,3V − 2V) / 220Ω ≈ 6 mA. Pinden güvenle en fazla ~20 mA çekilir; direnç hem LED\'i hem de kartı korur.', g: { type: 'res', row: '2', c: 3 }, check: () => partsT('res').some(r => r.legs.some(l => same(l, 'PD13'))), auto: () => ensurePart('res', '2', 3) },
       { t: "LED'i tak", d: "KIRMIZI LED'i seç (2) ve d8 deliğine dokun.", why: "LED'in + (uzun) bacağı direnç tarafına gelir.", g: { type: 'ledR', row: '3', c: 7 }, check: () => leds().some(l => resNonPowerLegs().some(x => same(x, anode(l)))), hint: () => revHint(() => leds().some(l => resNonPowerLegs().some(x => same(x, cathode(l))))), auto: () => ensurePart('ledR', '3', 7) },
       { t: "GND'ye bağla", d: 'KABLO ile e9 deliğinden GND pinine bağlan.', why: "Devre hazır ama LED yanmıyor, çünkü D13 şu an 0V. Onu açacak kodu yazmamız lazım!", gw: [['4:8', 'PGND']], check: () => leds().some(l => same(cathode(l), 'PGND')), auto: () => ensureWire('4:8', 'PGND') },
-      { t: 'PİN YAZ bloğu', d: "BLOKLAR'dan PİN YAZ'a dokun. Varsayılan ayarı zaten 'Pin 13 → HIGH'.", why: "Sağda iki satır belirdi: setup() içinde pinMode(13, OUTPUT) ve loop() içinde digitalWrite(13, HIGH). İlki pini çıkış yapar, ikincisi ona 5V verir.", check: () => kb.prog.some(b => sigOf(b) === 'dw:13:HIGH'), auto: () => kbSet([B('dw', 13, 'HIGH')]), kt: () => [kbPal.dw] },
-      { t: 'Yükle!', d: "YÜKLE ▶ KARTA düğmesine bas ve LED'e bak.", why: 'HIGH = 5V. Akım D13\'ten direnç ve LED üzerinden GND\'ye akar, LED yanar. Kartın üstündeki L LED\'i de D13\'e bağlı olduğu için o da yanar.', check: () => upNow() && hasUp('dw:13:HIGH') && litNow > 0, auto: () => kbUpload(), kt: () => [kbUp] },
+      { t: 'PİN YAZ bloğu', d: "BLOKLAR'dan PİN YAZ'a dokun. Varsayılan ayarı zaten 'Pin D13 → HIGH'.", why: "Sağda iki satır belirdi: setup() içinde pinMode(D13, OUTPUT) ve loop() içinde digitalWrite(D13, HIGH). İlki pini çıkış yapar, ikincisi ona 3,3V verir.", check: () => kb.prog.some(b => sigOf(b) === 'dw:13:HIGH'), auto: () => kbSet([B('dw', 13, 'HIGH')]), kt: () => [kbPal.dw] },
+      { t: 'Yükle!', d: "YÜKLE ▶ KARTA düğmesine bas ve LED'e bak.", why: 'HIGH = 3,3V. Akım D13\'ten direnç ve LED üzerinden GND\'ye akar, LED yanar. D13\'teki D harfi önemli: Deneyap Kart\'ta pinin adını hep D ile yazarsın.', check: () => upNow() && hasUp('dw:13:HIGH') && litNow > 0, auto: () => kbUpload(), kt: () => [kbUp] },
       { t: 'Söndür', d: "Bloğu seç, DEĞER ayarını LOW yap ve yeniden YÜKLE.", why: 'LOW = 0V. Gerilim yoksa akım da yok, LED söner. Bilgisayarlar her şeyi böyle 1 (HIGH) ve 0 (LOW) ile yapar.', check: () => upNow() && hasUp('dw:13:LOW') && !hasUp('dw:13:HIGH') && litNow === 0, auto: () => kbSet([B('dw', 13, 'LOW')], true), kt: () => [kbChipBtns[1], kbUp] },
     ] },
   { name: 'Blink: yanıp sönen LED', learned: ['delay(ms) programı bekletir', 'Komutlar yukarıdan aşağı sırayla çalışır', 'Bekleme süresi yanıp sönme hızını belirler'], prefill: LED13,
     steps: [
-      { t: 'Blink programını yaz', d: "Devreyi kurdum. Şu dört bloğu sırayla ekle: PİN YAZ (13 → HIGH), BEKLE 500, PİN YAZ (13 → LOW), BEKLE 500. İkinci PİN YAZ'ın DEĞER ayarını LOW yapmayı unutma!", why: 'Bilgisayar komutları yukarıdan aşağı sırayla çalıştırır. Bekleme olmasaydı LED saniyede binlerce kez yanıp sönerdi ve gözün bunu hiç fark etmezdi.', check: () => kbMatch(kb.prog, ['dw:13:HIGH', 'wait', 'dw:13:LOW', 'wait']), auto: () => kbSet(BLINK()), kt: () => [kbPal.dw, kbPal.wait] },
+      { t: 'Blink programını yaz', d: "Devreyi kurdum. Şu dört bloğu sırayla ekle: PİN YAZ (D13 → HIGH), BEKLE 500, PİN YAZ (D13 → LOW), BEKLE 500. İkinci PİN YAZ'ın DEĞER ayarını LOW yapmayı unutma!", why: 'Bilgisayar komutları yukarıdan aşağı sırayla çalıştırır. Bekleme olmasaydı LED saniyede binlerce kez yanıp sönerdi ve gözün bunu hiç fark etmezdi.', check: () => kbMatch(kb.prog, ['dw:13:HIGH', 'wait', 'dw:13:LOW', 'wait']), auto: () => kbSet(BLINK()), kt: () => [kbPal.dw, kbPal.wait] },
       { t: 'Yükle ve izle', d: 'YÜKLE ▶ KARTA. Sağdaki kodda sarı satırı izle: kart hangi satırdaysa o parlıyor.', why: 'Sarı satır çoğunlukla delay(500) üzerinde durur, çünkü kart zamanının neredeyse tamamını beklerken geçirir. digitalWrite ise bir saniyenin milyonda biri kadar sürer.', check: () => upNow() && seen.toggles >= 3, auto: () => kbUpload(), kt: () => [kbUp] },
       { t: 'Hızlandır', d: 'İki BEKLE bloğunun süresini 100 ms yap ve yeniden YÜKLE.', why: 'Süre kısalınca döngü daha hızlı döner: 100 + 100 = 200 ms, yani saniyede 5 kez yanıp söner.', check: () => upNow() && kb.up.filter(b => b.k === 'wait').length >= 2 && kb.up.filter(b => b.k === 'wait').every(b => b.v[0] <= 100) && seen.toggles >= 6, auto: () => kbSet(BLINK(100), true), kt: () => [kbChipBtns[0], kbUp] },
       { t: 'Neden bekleme şart?', d: 'Bir BEKLE bloğunu SİL ile silip yüklersen ne olur? LED hep yanık ya da hep sönük görünür.', why: "Çünkü LED, bir sonraki komuta kadar yalnızca birkaç mikrosaniye açık kalır. Bu tür 'neden çalışmadı?' soruları programcılığın özüdür: kodu satır satır, kartın gözünden düşün.", next: true },
@@ -1903,36 +1942,36 @@ const CODE_LESSONS = [
       { t: 'Yükle', d: 'YÜKLE ▶ KARTA ve izle: 3 hızlı yanıp sönme, sonra bir mola.', why: 'Sağdaki kodda sarı satırın for döngüsünün içinde 3 tur attığını, sonra delay(1000) satırına geçtiğini görebilirsin.', check: () => upNow() && kb.up.some(b => b.k === 'rep') && seen.toggles >= 6, auto: () => kbUpload(), kt: () => [kbUp] },
       { t: 'Döngülerin gücü', d: "TEKRARLA'nın KEZ ayarını 5 ya da 10 yapıp dene. İç içe döngü de kurabilirsin.", why: 'Döngüler sayesinde aynı satırları 100 kez yazmak zorunda kalmazsın. Örneğin mors alfabesiyle SOS: 3 kısa, 3 uzun, 3 kısa sinyal. Üç TEKRARLA bloğuyla yazılabilir!', next: true },
     ] },
-  { name: 'Eğer: karar veren kod', learned: ['if (koşul) { … } else { … }', 'analogRead(A0) 0–1023 arası değer verir', 'Sensöre göre karar veren devreler'], prefill: () => { LED13(); POTA0(); },
+  { name: 'Eğer: karar veren kod', learned: ['if (koşul) { … } else { … }', 'analogRead(A0) 0–4095 arası değer verir', 'Sensöre göre karar veren devreler'], prefill: () => { LED13(); POTA0(); },
     steps: [
-      { t: 'Devreyi tanı', d: "Devreyi kurdum: D13'te LED, A0'da potansiyometre. Potun orta bacağı 0–5V arası gerilim verir.", why: 'analogRead(A0) bu gerilimi 0 ile 1023 arasında bir sayıya çevirir: 0V → 0, 2,5V → yaklaşık 512, 5V → 1023.', hl: ['PA0', 'PD13'], next: true },
-      { t: 'EĞER / DEĞİLSE', d: "EĞER / DEĞİLSE bloğunu ekle (koşul: A0 > 512). EĞER satırının altına PİN YAZ (13 → HIGH), 'değilse' satırının altına PİN YAZ (13 → LOW) koy.", why: "Koşul doğruysa ilk kısım, yanlışsa 'değilse' kısmı çalışır. 512, 1023'ün yaklaşık yarısıdır: düğme yarıdan fazla çevrilince LED yanar.",
+      { t: 'Devreyi tanı', d: "Devreyi kurdum: D13'te LED, A0'da potansiyometre. Potun orta bacağı 0–3,3V arası gerilim verir.", why: 'analogRead(A0) bu gerilimi 0 ile 4095 arasında bir sayıya çevirir: 0V → 0, 1,65V → yaklaşık 2048, 3,3V → 4095.', hl: ['PA0', 'PD13'], next: true },
+      { t: 'EĞER / DEĞİLSE', d: "EĞER / DEĞİLSE bloğunu ekle (koşul: A0 > 2048). EĞER satırının altına PİN YAZ (D13 → HIGH), 'değilse' satırının altına PİN YAZ (D13 → LOW) koy.", why: "Koşul doğruysa ilk kısım, yanlışsa 'değilse' kısmı çalışır. 2048, 4095'in yaklaşık yarısıdır: düğme yarıdan fazla çevrilince LED yanar.",
         check: () => ifShape(kb.prog, 'a0hi', 'dw:13:HIGH', 'dw:13:LOW'), auto: () => kbSet([B('if', 'a0hi'), B('dw', 13, 'HIGH'), B('else'), B('dw', 13, 'LOW'), B('end')]), kt: () => [kbPal.ifelse] },
       { t: 'Yükle ve çevir', d: 'YÜKLE ▶ KARTA, sonra EL aracıyla potun düğmesini basılı tutarak iki yöne çevir.', why: 'Kod her turda A0\'ı yeniden okur ve karar verir. Saniyede binlerce kez! Bu yüzden düğmeyi çevirdiğin an LED tepki verir.', check: () => upNow() && kb.up.some(b => b.k === 'if') && seen.toggles >= 2, auto: () => { kbUpload(); setTool('hand'); potAuto = 3; }, kt: () => [kbUp] },
-      { t: 'Değeri gör', d: "Listenin en altına SERİ MONİTÖR bloğu (A0) ve BEKLE 100 ms ekle, yeniden YÜKLE ve seri monitörü izleyerek potu çevir.", why: 'Seri.println(analogRead(A0)) sayesinde kartın ne okuduğunu görürsün. Bir sensörün eşik değerini (burada 512) bulmanın en kolay yolu budur.', check: () => upNow() && hasUp('ser:A0'), auto: () => kbSet([...kb.prog.filter(b => b.k !== 'ser'), B('ser', 'A0'), B('wait', 100)], true), kt: () => [kbPal.ser, kbUp] },
+      { t: 'Değeri gör', d: "Listenin en altına SERİ MONİTÖR bloğu (A0) ve BEKLE 100 ms ekle, yeniden YÜKLE ve seri monitörü izleyerek potu çevir.", why: 'Serial.println(analogRead(A0)) sayesinde kartın ne okuduğunu görürsün. Bir sensörün eşik değerini (burada 2048) bulmanın en kolay yolu budur.', check: () => upNow() && hasUp('ser:A0'), auto: () => kbSet([...kb.prog.filter(b => b.k !== 'ser'), B('ser', 'A0'), B('wait', 100)], true), kt: () => [kbPal.ser, kbUp] },
     ] },
-  { name: 'PWM: parlaklığı kodla ayarla', learned: ['analogWrite(pin, 0–255) PWM üretir', 'Yalnızca ~ işaretli pinler PWM verebilir', 'analogRead / 4 → 0–255'], prefill: () => { placePart('res', '2', 13); placePart('ledG', '3', 17); addWire('PD9', '0:13'); addWire('4:18', 'PGND'); POTA0(); },
+  { name: 'PWM: parlaklığı kodla ayarla', learned: ['analogWrite(pin, 0–255) PWM üretir', 'Deneyap Kart\'ta tüm D pinleri PWM verebilir', 'analogRead / 16 → 0–255'], prefill: () => { placePart('res', '2', 13); placePart('ledG', '3', 17); addWire('PD9', '0:13'); addWire('4:18', 'PGND'); POTA0(); },
     steps: [
-      { t: 'D9~ pini', d: 'Bu kez LED D9~ pinine bağlı, A0\'da yine pot var. ~ işareti o pinin PWM verebildiğini gösterir.', why: 'Dijital pin yalnızca 0V ya da 5V verebilir. PWM ise pini çok hızlı açıp kapatarak "arada bir" gerilim etkisi yaratır.', hl: ['PD9'], next: true },
-      { t: 'PWM YAZ', d: "PWM YAZ bloğunu ekle (pin 9), DEĞER ayarını 64 yap ve YÜKLE.", why: 'analogWrite(9, 64): pin zamanın yaklaşık %25\'inde açık, %75\'inde kapalı. Bu saniyede yüzlerce kez olduğu için gözün bunu sönük bir ışık olarak görür.', check: () => upNow() && hasUp('aw:9:64') && litNow > 0, auto: () => kbSet([B('aw', 9, 64)], true), kt: () => [kbPal.aw, kbUp] },
-      { t: 'Düğmeye bağla', d: "Bloğun DEĞER ayarını 'A0'dan' yap, YÜKLE ve potu çevir.", why: 'analogRead 0–1023 verir, analogWrite 0–255 ister. 4\'e bölünce aralıklar uyar: 1023 / 4 ≈ 255. Kodda analogRead(A0) / 4 yazdığını gör.', check: () => upNow() && hasUp('aw:9:A0') && seen.brMax - seen.brMin > 0.3, auto: () => { kbSet([B('aw', 9, 'A0')], true); setTool('hand'); potAuto = 3; }, kt: () => [kbChipBtns[1], kbUp] },
+      { t: 'D9 pini', d: 'Bu kez LED D9 pinine bağlı, A0\'da yine pot var. Deneyap Kart\'ta D pinlerinin hepsi PWM üretebilir.', why: 'Dijital pin yalnızca 0V ya da 3,3V verebilir. PWM ise pini çok hızlı açıp kapatarak "arada bir" gerilim etkisi yaratır.', hl: ['PD9'], next: true },
+      { t: 'PWM YAZ', d: "PWM YAZ bloğunu ekle (pin D9), DEĞER ayarını 64 yap ve YÜKLE.", why: 'analogWrite(D9, 64): pin zamanın yaklaşık %25\'inde açık, %75\'inde kapalı. Bu saniyede yüzlerce kez olduğu için gözün bunu sönük bir ışık olarak görür.', check: () => upNow() && hasUp('aw:9:64') && litNow > 0, auto: () => kbSet([B('aw', 9, 64)], true), kt: () => [kbPal.aw, kbUp] },
+      { t: 'Düğmeye bağla', d: "Bloğun DEĞER ayarını 'A0'dan' yap, YÜKLE ve potu çevir.", why: 'analogRead 0–4095 verir, analogWrite 0–255 ister. 16\'ya bölünce aralıklar uyar: 4095 / 16 ≈ 255. Kodda analogRead(A0) / 16 yazdığını gör.', check: () => upNow() && hasUp('aw:9:A0') && seen.brMax - seen.brMin > 0.3, auto: () => { kbSet([B('aw', 9, 'A0')], true); setTool('hand'); potAuto = 3; }, kt: () => [kbChipBtns[1], kbUp] },
     ] },
-  { name: 'Servo: kodla hareket', learned: ['Servo.h kütüphanesi hazır kod paketidir', 'servo.write(açı): 0–180°', 'Hareket için zaman tanımak gerekir'], prefill: () => { placePart('servo', '6', 20); addWire('5:20', 'PGND'); addWire('5:21', 'P5V'); addWire('5:22', 'PD9'); },
+  { name: 'Servo: kodla hareket', learned: ['ESP32Servo.h kütüphanesi hazır kod paketidir', 'servo.write(açı): 0–180°', 'Hareket için zaman tanımak gerekir'], prefill: () => { placePart('servo', '6', 20); addWire('5:20', 'PGND'); addWire('5:21', 'P5V'); addWire('5:22', 'PD9'); },
     steps: [
       { t: 'Servo programı', d: 'Servoyu bağladım (sinyal D9). Şu blokları ekle: SERVO AÇI 0°, BEKLE 1000, SERVO AÇI 180°, BEKLE 1000.', why: 'servo.write(açı) servoya hangi açıya gideceğini söyler. Servonun içindeki küçük devre motoru o açıya getirip orada tutar.', check: () => kbMatch(kb.prog, ['servo:0', 'wait', 'servo:180', 'wait']), auto: () => kbSet([B('servo', 0), B('wait', 1000), B('servo', 180), B('wait', 1000)]), kt: () => [kbPal.servo, kbPal.wait] },
       { t: 'Yükle', d: 'YÜKLE ▶ KARTA ve servonun beyaz kolunu izle.', why: 'Bekleme olmasaydı servo 180°\'ye ulaşamadan 0°\'ye geri dönmesi istenirdi ve titreyip kalırdı. Motorların hareket etmek için zamana ihtiyacı vardır.', check: () => upNow() && seen.servoTravel > 300, auto: () => kbUpload(), kt: () => [kbUp] },
-      { t: 'Kütüphaneler', d: "Sağdaki koda bak: #include <Servo.h>, Servo servo; ve setup() içinde servo.attach(9) senin için eklendi.", why: 'Kütüphane, başkalarının yazıp paylaştığı hazır koddur. Servoyu sürmenin karmaşık zamanlamasını o halleder, sen sadece servo.write(90) dersin.', next: true },
+      { t: 'Kütüphaneler', d: "Sağdaki koda bak: #include <ESP32Servo.h>, Servo servo; ve setup() içinde servo.attach(D9) senin için eklendi.", why: 'Kütüphane, başkalarının yazıp paylaştığı hazır koddur. Servoyu sürmenin karmaşık zamanlamasını o halleder, sen sadece servo.write(90) dersin.', next: true },
     ] },
   { name: 'Proje: Akıllı park sensörü', learned: ['Sensör oku → karar ver → çıkış ver', 'Birden fazla parçayı tek programla yönetmek', 'Gerçek ürünler böyle tasarlanır'],
-    prefill: () => { placePart('sonar', '6', 8); addWire('5:8', 'P5V'); addWire('5:9', 'PD7'); addWire('5:10', 'PD8'); addWire('5:11', 'PGND2'); placePart('buz', '6', 15); addWire('PD13', '5:15'); addWire('7:17', 'PGND'); placePart('lcd', '0', 3); addWire('1:3', 'PGND'); addWire('1:4', 'P5V'); addWire('1:5', 'PA4'); addWire('1:6', 'PA5'); },
+    prefill: () => { placePart('sonar', '6', 8); addWire('5:8', 'P3V3'); addWire('5:9', 'PD0'); addWire('5:10', 'PD1'); addWire('5:11', 'PGND2'); placePart('buz', '6', 15); addWire('PD13', '5:15'); addWire('7:17', 'PGND'); placePart('lcd', '0', 3); addWire('1:3', 'PGND'); addWire('1:4', 'P5V'); addWire('1:5', 'PSDA'); addWire('1:6', 'PSCL'); },
     steps: [
-      { t: 'Son proje!', d: "Devreyi kurdum: ultrasonik sensör (TRIG D7, ECHO D8), D13'te buzzer ve I2C LCD ekran. Arabalardaki park sensörünü kodlayacağız.", why: 'Her akıllı cihaz üç adımda çalışır: 1) sensörden oku, 2) karar ver, 3) çıkış ver (ses, ışık, ekran, motor).', next: true },
-      { t: 'Uyarı mantığı', d: "EĞER / DEĞİLSE ekle, KOŞUL ayarını 'mesafe < 20 cm' yap. EĞER'in altına PİN YAZ (13 → HIGH), 'değilse'nin altına PİN YAZ (13 → LOW) koy.", why: 'mesafeOlc() fonksiyonu sensöre ses dalgası gönderip yankının dönüş süresini ölçer. Kod üreteci bu fonksiyonu programın en altına senin için ekledi.',
+      { t: 'Son proje!', d: "Devreyi kurdum: ultrasonik sensör (TRIG D0, ECHO D1), D13'te buzzer ve I2C LCD ekran. Arabalardaki park sensörünü kodlayacağız.", why: 'Her akıllı cihaz üç adımda çalışır: 1) sensörden oku, 2) karar ver, 3) çıkış ver (ses, ışık, ekran, motor).', next: true },
+      { t: 'Uyarı mantığı', d: "EĞER / DEĞİLSE ekle, KOŞUL ayarını 'mesafe < 20 cm' yap. EĞER'in altına PİN YAZ (D13 → HIGH), 'değilse'nin altına PİN YAZ (D13 → LOW) koy.", why: 'mesafeOlc() fonksiyonu sensöre ses dalgası gönderip yankının dönüş süresini ölçer. Kod üreteci bu fonksiyonu programın en altına senin için ekledi.',
         check: () => ifShape(kb.prog, 'near', 'dw:13:HIGH', 'dw:13:LOW'), auto: () => kbSet([B('if', 'near'), B('dw', 13, 'HIGH'), B('else'), B('dw', 13, 'LOW'), B('end')]), kt: () => [kbPal.ifelse] },
       { t: 'Ekrana yaz', d: "En alta ('son' satırının altına) LCD YAZ (satır 0, YAZI: mesafe) ve BEKLE 100 ms ekle.", why: 'Bekleme sensörün bir sonraki ölçümden önce susmasını sağlar. Ölçümler çok sık olursa yankılar birbirine karışabilir.',
         check: () => { const info = kbLink(kb.prog); return kb.prog.some((b, i) => sigOf(b) === 'lcd:0:mesafe' && info[i].d === 0); }, auto: () => kbSet([B('if', 'near'), B('dw', 13, 'HIGH'), B('else'), B('dw', 13, 'LOW'), B('end'), B('lcd', 0, 'mesafe'), B('wait', 100)]), kt: () => [kbPal.lcd, kbPal.wait] },
-      { t: 'Test et', d: "YÜKLE ▶ KARTA, sonra sarı ENGEL'i sensöre yaklaştırıp uzaklaştır. LCD'de mesafeyi gör, 20 cm'den yakında buzzer ötsün.", why: 'Tebrikler, tam bir gömülü sistem yazdın! Gerçek kartta da bu kodu Arduino IDE\'ye kopyalayıp çalıştırabilirsin.', check: () => upNow() && seen.buzz && seen.dMax - seen.dMin > 25, auto: () => { kbUpload(); obstacleAuto = 3; setTimeout(() => { if (obstacleAuto <= 0) obstacleT = 0.03; }, 3300); }, kt: () => [kbUp] },
-      { t: 'Sırada ne var?', d: "SERBEST MOD'da kendi projelerini yaz: termostat (sıcaklık > 30 → buzzer), potla kumanda edilen servo, renk değiştiren RGB LED…", why: 'Gerçek bir Arduino kartıyla aynı devreleri kurup sağdaki kodu Arduino IDE\'ye yazarsan birebir çalışır. Artık hem elektronikçi hem yazılımcısın!', next: true },
+      { t: 'Test et', d: "YÜKLE ▶ KARTA, sonra sarı ENGEL'i sensöre yaklaştırıp uzaklaştır. LCD'de mesafeyi gör, 20 cm'den yakında buzzer ötsün.", why: 'Tebrikler, tam bir gömülü sistem yazdın! Bu kodu Arduino IDE\'ye yazıp gerçek Deneyap Kart\'ına da yükleyebilirsin.', check: () => upNow() && seen.buzz && seen.dMax - seen.dMin > 25, auto: () => { kbUpload(); obstacleAuto = 3; setTimeout(() => { if (obstacleAuto <= 0) obstacleT = 0.03; }, 3300); }, kt: () => [kbUp] },
+      { t: 'Sırada ne var?', d: "SERBEST MOD'da kendi projelerini yaz: termostat (sıcaklık > 30 → buzzer), potla kumanda edilen servo, renk değiştiren RGB LED…", why: 'Aynı devreleri gerçek bir Deneyap Kart\'la kurup sağdaki kodu Arduino IDE\'de deneyebilirsin; servo ve LCD için kütüphaneleri de kurman gerekir. Artık hem elektronikçi hem yazılımcısın!', next: true },
     ] },
 ];
 const LS = () => appMode === 'kod' ? CODE_LESSONS : LESSONS;
@@ -1943,7 +1982,7 @@ let progress = []; loadProgress();
 const coach = { mode: 'menu', L: 0, S: 0, stepDone: false, doneT: 0, hint: null };
 let seen = {};
 function resetSeen() { seen = { pressLit: false, toggles: 0, lastLit: false, buzz: false, servoTravel: 0, potServo: 0, dMin: 1e9, dMax: 0, parkBuzz: false, lcdText: false, tempMax: 0, rgbColors: new Set(), rgbMix: false, motorMax: 0, motorT: false, motorSlow: false, brMin: 1, brMax: 0 }; }
-let ctxNow = {}, tempAuto = 0;
+let ctxNow = {}, tempAuto = 0, voltT = 0;
 resetSeen();
 
 const COACH_W = 0.6, COACH_H = 0.72;
@@ -1994,7 +2033,7 @@ function drawCoach() {
     g.fillStyle = '#5eead4'; g.font = 'bold 72px system-ui'; g.fillText('EĞİTMEN', 50, 100);
     g.fillStyle = '#94a3b8'; g.font = '30px system-ui'; g.textAlign = 'right'; g.fillText(`${progress.length}/${LS().length} ders tamam`, W - 50, 98); g.textAlign = 'left';
     g.fillStyle = '#e2e8f0'; g.font = '31px system-ui';
-    wrap(g, appMode === 'kod' ? "YAZILIM + ELEKTRONİK: devreyi kur, programını kod bloklarıyla yaz, gerçek Arduino kodunu gör. Takılırsan BANA GÖSTER'e bas." : "ELEKTRONİK: sıfırdan devre kurmayı öğren, hazır programlarla çalıştır. Takılırsan BANA GÖSTER'e bas. Hata yaparsan eğitmen nedenini anlatır.", 50, 160, 900, 40);
+    wrap(g, appMode === 'kod' ? "YAZILIM + ELEKTRONİK: devreyi kur, programını kod bloklarıyla yaz, gerçek Deneyap Kart kodunu gör. Takılırsan BANA GÖSTER'e bas." : "ELEKTRONİK: sıfırdan devre kurmayı öğren, hazır programlarla çalıştır. Takılırsan BANA GÖSTER'e bas. Hata yaparsan eğitmen nedenini anlatır.", 50, 160, 900, 40);
   } else if (coach.mode === 'lesson') {
     const L = LS()[coach.L], st = L.steps[coach.S], n = L.steps.length;
     g.fillStyle = '#5eead4'; g.font = 'bold 34px system-ui'; g.fillText(`DERS ${coach.L + 1}/${LS().length} · ${L.name}`, 50, 76);
@@ -2080,7 +2119,7 @@ function stepTargets(st) {
     if (/potun düğmesi/.test(d)) out.push(last('pot'));
     if (/sensörü basılı/.test(d)) out.push(last('temp'));
     if (/ekran|kareler/i.test(d) && !/PROGRAM/.test(d)) out.push(last('lcd'));
-    if (/L LED/.test(d)) out.push(onboardL.getWorldPosition(new V3()));
+    if (/küçük mavi LED/.test(d)) out.push(onboardL.getWorldPosition(new V3()));
   }
   return out;
 }
@@ -2129,9 +2168,9 @@ const TASKS = [
   { t: 'Parlaklık ayarı', d: 'Potansiyometreyle LED parlaklığını değiştir' },
   { t: "Servo'yu döndür", d: 'Servo: GND, 5V, sinyal → D9 + servo programı' },
   { t: 'Mesafe ölç', d: 'Ultrasonik sensörle engelin mesafesini ölç' },
-  { t: "LCD'ye yazdır", d: 'LCD: GND, VCC, SDA → A4, SCL → A5 + LCD programı' },
+  { t: "LCD'ye yazdır", d: 'LCD: GND, VCC, SDA → SDA, SCL → SCL + LCD programı' },
   { t: 'Sıcaklığı ölç', d: "LM35 → A1, 'Termometre' programı" },
-  { t: 'Renk karıştır', d: "RGB LED, her renge 220Ω, D9/D10/D11 + 'RGB Gökkuşağı'" },
+  { t: 'Renk karıştır', d: "RGB LED, her renge 220Ω, D9/D14/D15 + 'RGB Gökkuşağı'" },
   { t: 'Motoru döndür', d: "DC motor + NPN transistör, baz D9'a 220Ω ile" },
 ];
 const done = TASKS.map(() => false);
@@ -2309,7 +2348,7 @@ renderer.setAnimationLoop(() => {
     for (const [src, v] of held) if (v.kind === 'obstacle') { const tt = rayToAxisT(src === 'mouse' ? mouseRay() : rayOf(src), O, SONAR_DIR); if (tt != null) obstacleT = THREE.MathUtils.clamp(tt, 0.02, 0.48); }
     if (obstacleAuto > 0) { obstacleAuto -= dt; obstacleT = 0.25 + 0.2 * Math.sin((3 - obstacleAuto) * 2.2); }
     obstacle.visible = true; obstacle.position.copy(O).addScaledVector(SONAR_DIR, obstacleT); obstacle.position.y += 0.01;
-    let T = obstacleT + 0.01;
+    let T = obstacleT + 0.002;
     if (xr) for (const c of controllers) {
       if (!c.userData.input) continue;
       const v = c.getWorldPosition(new V3()).sub(O), along = v.dot(SONAR_DIR), lat = v.clone().addScaledVector(SONAR_DIR, -along).length();
@@ -2327,19 +2366,19 @@ renderer.setAnimationLoop(() => {
 
   // ---- Program
   const a1 = readA1(), lcdP = partsT('lcd')[0], lw = lcdP && lcdWiring(lcdP);
-  const ctx = { t, pt: (performance.now() - progStart) / 1000, a0: readA0(), a1, tempC: a1 == null ? null : a1 * 500 / 1023, dist: distCm, lcdOk: !!(lw && lw.vcc && lw.gnd && lw.sda && lw.scl && !lw.rev) };
+  const ctx = { t, pt: (performance.now() - progStart) / 1000, a0: readA0(), a1, tempC: a1 == null ? null : a1 * 330 / 4095, dist: distCm, lcdOk: !!(lw && lw.vcc && lw.gnd && lw.sda && lw.scl && !lw.rev) };
   ctxNow = ctx;
   prog.step?.(ctx, dt);
   ctx.d13 = !!prog.d13?.(ctx);
   ctx.pins = { ...(prog.pins?.(ctx) || {}) }; if (prog.d13) ctx.pins.PD13 = ctx.d13 ? 1 : 0;
   ctx.servoTarget = prog.servo ? THREE.MathUtils.clamp(prog.servo(ctx), 0, 180) : null;
-  onboardL.material.emissiveIntensity = ctx.d13 ? 2.5 : 0;
+  onboardL.material.emissiveIntensity = prog.led && ctx.d13 ? 3 : 0;
   serialT -= dt;
   if (serialT <= 0) { serialT = 0.2; const s = prog.serial(ctx); kbSerial = s; const k = prog.id + '|' + s + '|' + appMode; if (k !== codeKey) { codeKey = k; if (appMode !== 'kod') drawCode(s); } }
   if (appMode === 'kod') kbDraw();
 
   // ---- Devre
-  const res = solve({ pins: ctx.pins }), resRev = solve({ pins: { PD13: 1, PD9: 1, PD10: 1, PD11: 1 }, pressAll: true });
+  const res = solve({ pins: ctx.pins }), resRev = solve({ pins: { PD13: 1, PD9: 1, PD14: 1, PD15: 1 }, pressAll: true });
   let litCount = 0, buzzOn = 0, buzzVol = 0, motorOn = 0;
   for (const p of [...parts]) {
     const v = p.group.userData.vis;
@@ -2375,7 +2414,7 @@ renderer.setAnimationLoop(() => {
         const c = res.leds.get(p.ch[i]);
         if (c?.on && !c.withR && !p.chBurnt[i]) {
           p.chBurnt[i] = true; smoke(partPos(p), 14); blip(120, 0.25, 'sawtooth', 0.12); haptic(1, 200);
-          setStatus(`Pof! RGB LED'in ${RGBN[i]} rengi yandı.`, 6); burnCard(p, c.R, RGBN[i]); dirty = true; return;
+          setStatus(`Pof! RGB LED'in ${RGBN[i]} rengi yandı.`, 6); burnCard(p, c.R, RGBN[i], c.v); dirty = true; return;
         }
         if (c?.on && !p.chBurnt[i]) col[i] = c.bright;
       });
@@ -2421,7 +2460,7 @@ renderer.setAnimationLoop(() => {
       if (st.on && !st.withR && !p.burnt) {
         p.burnt = true; v.bm.color.set(0x2a2a2a); v.bm.emissiveIntensity = 0; v.glow.visible = false;
         smoke(p.group.localToWorld(new V3(p.span * P / 2, 0.05, 0)), 18); blip(120, 0.25, 'sawtooth', 0.12); haptic(1, 200);
-        setStatus('Pof! LED yandı. Eğitmen kartını oku.', 6); burnCard(p, st.R);
+        setStatus('Pof! LED yandı. Eğitmen kartını oku.', 6); burnCard(p, st.R, null, st.v);
         dirty = true; continue;
       }
       const on = st.on && !p.burnt && st.bright > 0.02;
@@ -2456,8 +2495,9 @@ renderer.setAnimationLoop(() => {
   // ---- Kısa devre
   shortWarn.visible = res.short && Math.floor(t * 4) % 2 === 0;
   pwrLed.material.emissiveIntensity = res.short ? (Math.floor(t * 8) % 2 ? 2 : 0) : 2;
-  if (res.short) { shortBeep -= dt; if (shortBeep <= 0) { blip(180, 0.15, 'square', 0.05); shortBeep = 0.5; } if (!lastShort) { setStatus("Kısa devre! 5V doğrudan GND'ye bağlı", 6); shortCard(); } }
+  if (res.short) { shortBeep -= dt; if (shortBeep <= 0) { blip(180, 0.15, 'square', 0.05); shortBeep = 0.5; } if (!lastShort) { setStatus("Kısa devre! Güç doğrudan GND'ye bağlı", 6); shortCard(); } }
   lastShort = res.short;
+  { const o = wires.length ? overVolt() : null; voltT = o ? voltT + dt : 0; if (voltT > 0.5) { voltCard(o); setStatus(`Dikkat: ${PIN_NAMES[o.pin]} pinine 5V geliyor!`, 0.6); } }
 
   // ---- Eğitmen
   coachT -= dt;
@@ -2547,7 +2587,7 @@ renderer.setAnimationLoop(() => {
 { const first = !appMode; setAppMode(appMode || 'elek'); if (first) { try { localStorage.removeItem('atolye-mod'); } catch (e) {} openModeChooser(); setStatus('Hoş geldin! Önce nasıl çalışmak istediğini seç', 8); } }
 addEventListener('pointerdown', () => audio(), { capture: true });
 renderer.xr.addEventListener('sessionstart', () => audio());
-window.dbg = { cards: { burnCard, motorPinCard, motorResCard, baseCard, shortCard, reversedCard, moduleCard, revPowerCard, lcdCard, tempCard }, botSay, repeatInstruction, finishLesson, setMode, openModeChooser, sentencesOf, sesHash, kb, vm, BP, kbSet, kbAdd, kbUpload, kbMove, kbDelete, kbCycle, setAppMode, get appMode() { return appMode; }, CODE_LESSONS, get prog() { return prog; }, rig, camera, look: (y, p) => { yaw = y; pitch = p; }, placePart, addWire, removeWire, removePart, setTool, setProgram, parts, wires, solve, done,
+window.dbg = { overVolt, voltCard, LOGIC_PINS, PIN_NAMES, cards: { burnCard, motorPinCard, motorResCard, baseCard, shortCard, reversedCard, moduleCard, revPowerCard, lcdCard, tempCard }, botSay, repeatInstruction, finishLesson, setMode, openModeChooser, sentencesOf, sesHash, kb, vm, BP, kbSet, kbAdd, kbUpload, kbMove, kbDelete, kbCycle, setAppMode, get appMode() { return appMode; }, CODE_LESSONS, get prog() { return prog; }, rig, camera, look: (y, p) => { yaw = y; pitch = p; }, placePart, addWire, removeWire, removePart, setTool, setProgram, parts, wires, solve, done,
   startLesson, nextStep, showMe, setMode, coach, LESSONS, bot, botG, readA1, get ctx() { return ctxNow; }, diagnose, showDiagnosis, card, get seen() { return seen; }, get obstacleT() { return obstacleT; }, set obstacleT(v) { obstacleT = v; } };
 </script>
 </body>
